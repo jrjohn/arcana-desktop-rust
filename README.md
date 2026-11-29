@@ -350,7 +350,7 @@ cargo xtask layers           # dependency-direction check only
 
 ### Prerequisites (per OS)
 
-Rust 1.100.0 pinned by `rust-toolchain.toml` (rustup installs it automatically; edition 2024) on every OS. Release binary: `cargo build --release -p arcana-app`
+Rust 1.100.1 pinned by `rust-toolchain.toml` (rustup installs it automatically; edition 2024) on every OS. Release binary: `cargo build --release -p arcana-app`
 → `target/release/arcana-app[.exe]`. Data (SQLite, logs, plugins) goes to the OS data directory.
 
 | OS | Prerequisites | Notes |
