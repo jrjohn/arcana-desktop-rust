@@ -48,7 +48,7 @@ tempfile = "3"
 proptest = "1"
 inventory = "0.3"
 semver = { version = "1", features = ["serde"] }
-quick-xml = "0.39"
+quick-xml = "0.41"
 flate2 = "1"
 percent-encoding = "2"
 wasmtime = { version = "49", default-features = false, features = ["runtime", "cranelift", "component-model", "std", "anyhow"] }
