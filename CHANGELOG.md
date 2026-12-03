@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.2](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.1...v0.4.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate wat to v1.264.0 ([#66](https://github.com/jrjohn/arcana-desktop-rust/issues/66)) ([06f469d](https://github.com/jrjohn/arcana-desktop-rust/commit/06f469d2b3f47dbd61f56820b43b995e0cae11f5))
+* **security:** safe-qube 88.0 → 96.6 ([#68](https://github.com/jrjohn/arcana-desktop-rust/issues/68)) ([d0c2ca9](https://github.com/jrjohn/arcana-desktop-rust/commit/d0c2ca9fee69c57cd53666e9556aa9ec1f450f4f))
+
 ## [0.4.1](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.0...v0.4.1) (2026-11-29)
 
 
