@@ -1,0 +1,10 @@
+# safe-qube exceptions. Each entry needs a reason with evidence and an expiry (re-check when it lapses).
+ignore:
+  - id: RUSTSEC-2023-0071
+    path: Cargo.lock
+    reason: >-
+      Not affected: rsa is never compiled. It is listed in Cargo.lock only because sqlx-mysql (an
+      optional driver of sqlx's macro crate) depends on it; this app enables sqlx "sqlite" only, and
+      `cargo tree -i rsa -e all --target all` prints nothing. The fix (rsa 0.10) cannot be taken until
+      sqlx-mysql moves off rsa ^0.9 — re-check on the next sqlx release.
+    expires: 2027-03-01
