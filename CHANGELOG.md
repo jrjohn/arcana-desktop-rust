@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.3...v0.4.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate serde_json to v1.0.157 ([#70](https://github.com/jrjohn/arcana-desktop-rust/issues/70)) ([01b9bb4](https://github.com/jrjohn/arcana-desktop-rust/commit/01b9bb4c282f59a2488451de61d1fcdde36de6a5))
+
 ## [0.4.3](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.2...v0.4.3) (2026-12-07)
 
 
