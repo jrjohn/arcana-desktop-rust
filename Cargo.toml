@@ -51,7 +51,7 @@ semver = { version = "1", features = ["serde"] }
 quick-xml = "0.41"
 flate2 = "1"
 percent-encoding = "2"
-wasmtime = { version = "49", default-features = false, features = ["runtime", "cranelift", "component-model", "std", "anyhow"] }
+wasmtime = { version = "51.0.1", default-features = false, features = ["runtime", "cranelift", "component-model", "std", "anyhow"] }
 wat = "1"
 egui-phosphor = { version = "0.14", default-features = false, features = ["regular"] }
 # xdg-portal only on Linux: no GTK system dependency; falls back to a path prompt without a portal.
