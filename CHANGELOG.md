@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.2...v0.4.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** wasmtime 49.0.7 → 51.0.1(RUSTSEC-2026-0634/0637 critical) ([#71](https://github.com/jrjohn/arcana-desktop-rust/issues/71)) ([e3263d0](https://github.com/jrjohn/arcana-desktop-rust/commit/e3263d049ce1c32f2899678e2c5b07c210f84fc9))
+
 ## [0.4.2](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.1...v0.4.2) (2026-12-03)
 
 
