@@ -21,6 +21,8 @@ pub trait CustomerRepository: Repository<Customer> {
     async fn get_by_code(&self, code: &str) -> AppResult<Option<Customer>>;
     async fn search(&self, search_term: &str, max_results: u32) -> AppResult<Vec<Customer>>;
     async fn code_exists(&self, code: &str, exclude_id: Option<i32>) -> AppResult<bool>;
+    /// By sync id, soft-deleted rows included (replication).
+    async fn get_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Customer>>;
 }
 
 /// C# `CustomerRepositoryImpl`.
@@ -68,6 +70,9 @@ impl CustomerRepository for CustomerRepositoryImpl {
     }
     async fn code_exists(&self, code: &str, exclude_id: Option<i32>) -> AppResult<bool> {
         self.dao.code_exists(code, exclude_id).await
+    }
+    async fn get_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Customer>> {
+        self.dao.find_by_sync_id_any(sync_id).await
     }
 }
 

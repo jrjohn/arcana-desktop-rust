@@ -1,12 +1,14 @@
-//! The order list query and its in-memory evaluation.
+//! The order list query and its translation into one database call.
 //!
-//! Without filters the database pages and sorts (`OrderService::get_orders`). With filters
-//! the candidate set comes from the narrowest service query (date range, else status, else
-//! all) and is filtered, sorted and paged here — `OrderService` has no combined filter call.
+//! Filtering, sorting and paging all run in SQL (`OrderService::search_orders`, backed by
+//! `OrderRepository::get_paged_with_filters`): the result is exact however many orders exist.
+//! (An earlier version loaded up to 10 000 candidates and filtered them in memory, which
+//! silently dropped matches beyond that cap.)
 
-use arcana_core::{PageRequest, PagedResult};
-use arcana_domain::{Order, OrderStatus};
-use chrono::NaiveDate;
+use arcana_core::PageRequest;
+use arcana_domain::OrderStatus;
+use arcana_domain::services::OrderFilter;
+use chrono::{NaiveDate, NaiveTime};
 
 /// Sortable columns (header click).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,42 +65,18 @@ impl OrderQuery {
         r
     }
 
-    fn matches(&self, o: &Order) -> bool {
-        let q = self.search.to_lowercase();
-        let text_ok = q.is_empty()
-            || o.order_number.to_lowercase().contains(&q)
-            || o.customer_name.to_lowercase().contains(&q);
-        let day = o.order_date.date();
-        text_ok
-            && self.status.is_none_or(|s| o.status == s)
-            && self.from.is_none_or(|f| day >= f)
-            && self.to.is_none_or(|t| day <= t)
-    }
-
-    /// Filter, sort and page `candidates`.
+    /// The database filter: dates are whole days (`from` 00:00 .. `to` 23:59:59.999999999).
     #[must_use]
-    pub fn apply(&self, candidates: Vec<Order>) -> PagedResult<Order> {
-        let mut rows: Vec<Order> = candidates.into_iter().filter(|o| self.matches(o)).collect();
-        rows.sort_by(|a, b| {
-            let ord = match self.sort {
-                SortColumn::OrderNumber => a.order_number.cmp(&b.order_number),
-                SortColumn::OrderDate => a.order_date.cmp(&b.order_date),
-                SortColumn::Customer => a.customer_name.cmp(&b.customer_name),
-                SortColumn::Amount => a.total_amount.cmp(&b.total_amount),
-                SortColumn::PaymentStatus => {
-                    a.payment_status.value().cmp(&b.payment_status.value())
-                }
-                SortColumn::Status => a.status.value().cmp(&b.status.value()),
-            };
-            if self.descending { ord.reverse() } else { ord }
-        });
-        let total = rows.len() as u64;
-        let skip = usize::try_from(self.page_request().skip()).unwrap_or(usize::MAX);
-        let items = rows
-            .into_iter()
-            .skip(skip)
-            .take(self.page_size as usize)
-            .collect();
-        PagedResult::new(items, self.page, self.page_size, total)
+    pub fn filter(&self) -> OrderFilter {
+        let search = self.search.trim();
+        OrderFilter {
+            status: self.status,
+            customer_id: None,
+            from_date: self.from.map(|d| d.and_time(NaiveTime::MIN)),
+            to_date: self
+                .to
+                .and_then(|d| d.and_hms_nano_opt(23, 59, 59, 999_999_999)),
+            search: (!search.is_empty()).then(|| search.to_owned()),
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 use super::customer::{CustomerForm, CustomerList};
 use super::product::{ProductForm, ProductList};
-use super::{Page, PageMsg, entity_form, entity_list, flowchart, home, order_detail, order_list};
+use super::{Page, PageMsg, entity_form, entity_list, home, order_detail, order_list};
 use super::{plugin_manager, settings};
 use crate::widgets::ViewCx;
 
@@ -22,11 +22,10 @@ impl Page {
             Self::ProductList(_) => "nav.products",
             Self::CustomerList(_) => "nav.customers",
             Self::Settings(_) => "nav.settings",
-            Self::PluginManager(_) => "nav.plugins",
+            Self::PluginManager(_) | Self::PluginDocument(_) => "nav.plugins",
             Self::OrderDetail(_) => "order.new",
             Self::ProductDetail(_) => "quick.newProduct",
             Self::CustomerDetail(_) => "quick.newCustomer",
-            Self::FlowChart(_) => "flowchart.editor",
         }
     }
 
@@ -38,11 +37,10 @@ impl Page {
                 cx.t("order.title"),
                 vm.state.order_id.unwrap_or_default()
             )),
-            Self::FlowChart(vm) => Some(format!(
-                "{} — {}",
-                cx.t("flowchart.editor"),
-                vm.editor.state.diagram.name
-            )),
+            Self::PluginDocument(d) => cx
+                .documents
+                .find(&d.route_id)
+                .map(|v| v.title(d.doc.as_any(), cx)),
             _ => self.entity_title(cx),
         }
     }
@@ -71,7 +69,10 @@ impl Page {
                 plugin_manager::show(ui, &vm.state, cx),
                 PageMsg::PluginManager,
             ),
-            Self::FlowChart(vm) => wrap(flowchart::show(ui, vm, cx), PageMsg::FlowChart),
+            Self::PluginDocument(d) => match cx.documents.find(&d.route_id) {
+                Some(v) => wrap(v.show(d.doc.as_any_mut(), ui, cx), PageMsg::PluginDocument),
+                None => vec![],
+            },
             entity => entity.show_entity(ui, cx),
         }
     }

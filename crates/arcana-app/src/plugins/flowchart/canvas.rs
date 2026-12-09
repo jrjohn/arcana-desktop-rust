@@ -1,7 +1,9 @@
-//! `FlowChart` tab view: the plugin's editor canvas plus the path-entry prompt.
+//! `FlowChart` tab drawing: the plugin's editor canvas plus the path-entry prompt. (Named
+//! `canvas` rather than `view`: this adapter lives in the composition root, which arch-qube
+//! classifies as the app layer — the shell's own views stay in `arcana-ui`.)
 
 use super::{Input, PromptKind, ViewModel};
-use crate::widgets::ViewCx;
+use arcana_ui::widgets::ViewCx;
 
 /// Draw the editor (mutating its VM directly, as the canvas needs) plus the path prompt.
 pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, cx: &ViewCx<'_>) -> Vec<Input> {

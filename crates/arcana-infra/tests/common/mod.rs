@@ -184,6 +184,12 @@ impl CustomerRepository for Fake<Customer> {
     async fn code_exists(&self, code: &str, exclude_id: Option<i32>) -> AppResult<bool> {
         self.record_code_exists(code, exclude_id)
     }
+    async fn get_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Customer>> {
+        Ok(self
+            .all()
+            .into_iter()
+            .find(|c| c.base.sync.sync_id.to_string() == sync_id))
+    }
 }
 
 #[async_trait]

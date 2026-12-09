@@ -25,19 +25,12 @@ pub enum Route {
     },
     PluginManager,
     Settings,
-    /// `FlowChart` editor (C# `FlowChartEditorPage`, contributed by the `FlowChart` plugin).
-    FlowChart {
-        mode: FlowMode,
+    /// A document tab contributed by a plugin ([`crate::plugin_document`]): its route id and
+    /// the argument its factory encoded from the navigation parameter.
+    PluginDocument {
+        route_id: String,
+        arg: Option<String>,
     },
-}
-
-/// C# `EditorArgs` of the `FlowChart` editor route.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum FlowMode {
-    New,
-    Sample,
-    OpenDialog,
-    Open(String),
 }
 
 /// C# `NavGraph.Routes` constants.
@@ -50,7 +43,6 @@ pub mod routes {
     pub const CUSTOMER_DETAIL: &str = "CustomerDetailPage";
     pub const PLUGIN_MANAGER: &str = "PluginManagerPage";
     pub const SETTINGS: &str = "SettingsPage";
-    pub const FLOWCHART: &str = "FlowChartEditorPage";
     pub const DASHBOARD: &str = "DashboardPage";
     /// The side-nav tag of the home item (C# `MainWindow.xaml`).
     pub const HOME: &str = "HomePage";
@@ -59,7 +51,7 @@ pub mod routes {
 impl Route {
     /// The C# route id.
     #[must_use]
-    pub fn id(&self) -> &'static str {
+    pub fn id(&self) -> &str {
         match self {
             Self::Home => routes::DASHBOARD,
             Self::OrderList => routes::ORDER_LIST,
@@ -70,7 +62,7 @@ impl Route {
             Self::CustomerDetail { .. } => routes::CUSTOMER_DETAIL,
             Self::PluginManager => routes::PLUGIN_MANAGER,
             Self::Settings => routes::SETTINGS,
-            Self::FlowChart { .. } => routes::FLOWCHART,
+            Self::PluginDocument { route_id, .. } => route_id,
         }
     }
 
@@ -91,9 +83,6 @@ impl Route {
             routes::CUSTOMER_DETAIL => Self::CustomerDetail { id: None },
             routes::PLUGIN_MANAGER => Self::PluginManager,
             routes::SETTINGS => Self::Settings,
-            routes::FLOWCHART => Self::FlowChart {
-                mode: FlowMode::New,
-            },
             _ => return None,
         })
     }
@@ -113,7 +102,7 @@ impl Route {
                 Self::OrderDetail { .. }
                 | Self::ProductDetail { .. }
                 | Self::CustomerDetail { .. }
-                | Self::FlowChart { .. },
+                | Self::PluginDocument { .. },
                 _,
             ) => false,
             (a, b) => a == b,
@@ -122,7 +111,7 @@ impl Route {
 
     /// Side-nav item this route highlights (lists and their details share one).
     #[must_use]
-    pub fn nav_section(&self) -> &'static str {
+    pub fn nav_section(&self) -> &str {
         match self {
             Self::Home => routes::HOME,
             Self::OrderList | Self::OrderDetail { .. } => routes::ORDER_LIST,
@@ -130,7 +119,7 @@ impl Route {
             Self::CustomerList | Self::CustomerDetail { .. } => routes::CUSTOMER_LIST,
             Self::PluginManager => routes::PLUGIN_MANAGER,
             Self::Settings => routes::SETTINGS,
-            Self::FlowChart { .. } => routes::FLOWCHART,
+            Self::PluginDocument { route_id, .. } => route_id,
         }
     }
 }
@@ -325,9 +314,6 @@ mod tests {
             Route::CustomerDetail { id: None },
             Route::PluginManager,
             Route::Settings,
-            Route::FlowChart {
-                mode: FlowMode::New,
-            },
         ];
         for r in all {
             assert_eq!(Route::from_id(r.id()), Some(r.clone()), "{r:?}");

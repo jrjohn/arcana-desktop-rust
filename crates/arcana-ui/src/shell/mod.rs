@@ -7,6 +7,7 @@
 //! [`ShellEffect`]s that need it, and draws (in [`chrome`] and [`tabs`]).
 
 mod chrome;
+pub mod plugin_document_view;
 pub mod plugins;
 pub mod shortcuts;
 mod tabs;
@@ -39,6 +40,8 @@ pub struct Shell {
     font_warning: bool,
     /// Menu registry revision the contributed quick actions were last pushed at.
     contrib_rev: Option<u64>,
+    /// How plugin document tabs are drawn.
+    doc_views: plugin_document_view::PluginDocumentViews,
 }
 
 impl std::fmt::Debug for Shell {
@@ -63,6 +66,7 @@ impl Shell {
             search: String::new(),
             font_warning: false,
             contrib_rev: None,
+            doc_views: plugin_document_view::PluginDocumentViews::default(),
         };
         shell.navigate(&NavRequest::new_tab(Route::Home), None);
         shell
@@ -127,6 +131,11 @@ impl Shell {
 
     /// Tell the shell whether a CJK font was found; when not, the status bar shows a warning
     /// once (until the user dismisses it).
+    /// Register the views of plugin document tabs (composition root).
+    pub fn set_document_views(&mut self, views: plugin_document_view::PluginDocumentViews) {
+        self.doc_views = views;
+    }
+
     pub fn set_font_status(&mut self, status: &crate::fonts::FontStatus) {
         self.font_warning = *status == crate::fonts::FontStatus::Missing;
     }

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use arcana_core::{AppError, AppResult, ErrorCode, PageRequest, PagedResult, Timestamp};
 use arcana_data::{CustomerRepository, OrderRepository, ProductRepository};
-use arcana_domain::services::{CustomerService, OrderService, ProductService};
+use arcana_domain::services::{CustomerService, OrderFilter, OrderService, ProductService};
 use arcana_domain::{Customer, Order, OrderStatus, Product, ProductCategory, Validator};
 use async_trait::async_trait;
 
@@ -278,6 +278,17 @@ impl OrderServiceImpl {
 impl OrderService for OrderServiceImpl {
     async fn get_orders(&self, request: &PageRequest) -> AppResult<PagedResult<Order>> {
         read(self.repo.get_paged(request).await, "Failed to get orders")
+    }
+
+    async fn search_orders(
+        &self,
+        request: &PageRequest,
+        filter: &OrderFilter,
+    ) -> AppResult<PagedResult<Order>> {
+        read(
+            self.repo.get_paged_with_filters(request, filter).await,
+            "Failed to get orders",
+        )
     }
 
     async fn get_order_by_id(&self, id: i32) -> AppResult<Order> {

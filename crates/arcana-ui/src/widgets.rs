@@ -10,6 +10,8 @@ use crate::theme::Palette;
 pub struct ViewCx<'a> {
     pub l10n: l10n::Strings<'a>,
     pub palette: Palette,
+    /// Views of plugin document tabs.
+    pub documents: &'a crate::shell::plugin_document_view::PluginDocumentViews,
 }
 
 impl ViewCx<'_> {
@@ -100,9 +102,11 @@ mod tests {
     fn helpers_draw_without_panicking() {
         let l = LocalizationServiceImpl::new();
         l.set_culture("en-US");
+        let docs = crate::shell::plugin_document_view::PluginDocumentViews::default();
         let cx = ViewCx {
             l10n: l10n::Strings::new(&l),
             palette: theme::palette(theme::find("Light"), None, false),
+            documents: &docs,
         };
         assert_eq!(cx.t("nav.home"), "Home");
         assert_eq!(cx.tw("order.countFormat", &["3".into()]), "Total 3 orders");

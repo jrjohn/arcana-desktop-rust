@@ -4,6 +4,7 @@
 //! rows completed — or failed with the error and a bumped retry count — then pull the other
 //! nodes' changes and hand each to the [`ChangeApplier`].
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -51,6 +52,7 @@ struct Inner {
     completed_handlers: Mutex<Vec<SyncCompletedHandler>>,
     task: Mutex<Option<JoinHandle<()>>>,
     round: tokio::sync::Mutex<()>,
+    pending: AtomicU64,
 }
 
 /// Queue-table + transport implementation of [`SyncService`]. Cloning shares the service.
@@ -90,6 +92,7 @@ impl QueueSyncService {
                 completed_handlers: Mutex::new(Vec::new()),
                 task: Mutex::new(None),
                 round: tokio::sync::Mutex::new(()),
+                pending: AtomicU64::new(0),
             }),
         }
     }
@@ -268,7 +271,11 @@ impl SyncService for QueueSyncService {
     async fn sync_now(&self) -> AppResult<()> {
         let _round = self.inner.round.lock().await;
         self.set_state(SyncState::Syncing, None)?;
-        self.round().await
+        let result = self.round().await;
+        if let Ok(n) = self.due_items().await {
+            self.inner.pending.store(n.len() as u64, Ordering::Relaxed);
+        }
+        result
     }
 
     async fn queue_for_sync(
@@ -293,8 +300,13 @@ impl SyncService for QueueSyncService {
                 payload,
                 ..SyncQueueItem::default()
             })
-            .await
-            .map(|_| ())
+            .await?;
+        self.inner.pending.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn pending_cached(&self) -> u64 {
+        self.inner.pending.load(Ordering::Relaxed)
     }
 
     fn on_state_changed(&self, handler: SyncStateHandler) {

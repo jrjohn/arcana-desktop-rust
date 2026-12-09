@@ -32,8 +32,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
     let services = runtime.block_on(bootstrap::bootstrap(&paths))?;
     let network = bootstrap::network_monitor();
-    let ui_services = UiServices::from_arcana(&services, network as Arc<_>, &paths.data_dir);
-    let shell = Shell::new(ui_services, runtime.handle().clone());
+    let ui_services = UiServices::from_arcana(
+        &services,
+        network as Arc<_>,
+        &paths.data_dir,
+        arcana_app::plugins::builtin_plugins(),
+    );
+    let documents = arcana_app::plugins::document_views();
+    let mut shell = Shell::new(ui_services, runtime.handle().clone());
+    shell.set_document_views(documents.clone());
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(Shell::TITLE)
@@ -45,12 +52,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let exit = Arc::new(AtomicI32::new(0));
     let smoke = std::env::var_os("ARCANA_SMOKE_SCREENSHOT")
         .map(|p| smoke::Smoke::new(p.into(), exit.clone()));
-    let mut shell = shell;
     eframe::run_native(
         Shell::TITLE,
         options,
         Box::new(move |cc| {
-            shell.set_font_status(&fonts::install(&cc.egui_ctx));
+            shell.set_font_status(&fonts::install_with(&cc.egui_ctx, |f| {
+                documents.install_fonts(f);
+            }));
             Ok(Box::new(App {
                 shell,
                 smoke,

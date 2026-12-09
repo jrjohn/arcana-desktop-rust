@@ -95,7 +95,7 @@ pub async fn run(task: Task, svc: UiServices) -> Input {
         Task::Load => Input::Loaded(rows(&svc)),
         Task::PickPackage => {
             // Cancel / no portal: keep whatever was typed (path entry is the fallback).
-            let picked = if crate::pages::flowchart::native_dialogs_enabled() {
+            let picked = if crate::dialogs::native_dialogs_enabled() {
                 rfd::AsyncFileDialog::new().pick_folder().await
             } else {
                 None

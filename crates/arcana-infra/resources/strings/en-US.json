@@ -8,6 +8,9 @@
   "status.synced": "Synced",
   "status.syncing": "Syncing...",
   "status.syncError": "Sync Error",
+  "status.syncLocalOnly": "Local only (sync off)",
+  "status.syncOffline": "Sync offline",
+  "status.syncPending": "{0} pending",
 
   "nav.home": "Home",
   "nav.orders": "Order Management",

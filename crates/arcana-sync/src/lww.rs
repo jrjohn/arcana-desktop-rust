@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use arcana_core::Timestamp;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Whether a write at (`ts`, `node`) beats the current (`cur_ts`, `cur_node`): later timestamp
@@ -15,7 +15,7 @@ fn wins(ts: Timestamp, node: &str, cur_ts: Timestamp, cur_node: &str) -> bool {
 
 /// Last-writer-wins register (C# `LWWRegister<T>`). `T` is usually an `Option<_>` when the
 /// value may be absent (C# `T?`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LwwRegister<T> {
     value: T,
     timestamp: Timestamp,
@@ -77,7 +77,8 @@ impl<T: Clone> LwwRegister<T> {
 
 /// Field-level last-writer-wins map (C# `LWWMap`). C# stores `object?`; values here are JSON
 /// values so any serde type can be stored and read back with a type check.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct LwwMap {
     fields: BTreeMap<String, LwwRegister<Value>>,
 }

@@ -43,6 +43,7 @@ fn harness() -> (Harness<'static, Shell>, Env) {
         &svc,
         Arc::new(ProbeNetworkMonitor::new(StaticProbe(true))),
         dir.path(),
+        arcana_ui::plugin_document::BuiltinPlugins::default(),
     );
     ui.app_settings.set_language_code("en-US");
     let shell = Shell::new(ui, rt.handle().clone());
@@ -255,28 +256,4 @@ fn plugin_manager_deactivate_and_activate_change_state_and_menus() {
     settle(&mut h);
     assert_eq!(state(&h), PluginState::Active);
     assert!(has_menu(&h, "menu.business.order"));
-}
-
-#[test]
-fn flowchart_opens_from_tools_menu_and_edits_with_undo() {
-    let (mut h, _env) = harness();
-    open_menu(&mut h, &["Tools", "FlowChart"]);
-    h.get_by_label("New FlowChart").click();
-    settle(&mut h);
-    assert!(matches!(
-        h.state().focused_route(),
-        Some(Route::FlowChart { .. })
-    ));
-    let tab = h.state().focused_tab().unwrap();
-    let nodes = |h: &mut Harness<'_, Shell>| match h.state_mut().page_mut(tab) {
-        Some(Page::FlowChart(vm)) => vm.editor.state.diagram.nodes.len(),
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(nodes(&mut h), 0);
-    h.get_by_label("Rectangle").click();
-    h.run_steps(2);
-    assert_eq!(nodes(&mut h), 1);
-    h.get_by_label("Undo").click();
-    h.run_steps(2);
-    assert_eq!(nodes(&mut h), 0);
 }

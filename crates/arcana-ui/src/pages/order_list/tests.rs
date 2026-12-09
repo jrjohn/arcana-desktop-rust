@@ -278,7 +278,7 @@ fn selection_export_and_print() {
 }
 
 #[test]
-fn query_apply_filters_sorts_and_pages() {
+fn query_filter_maps_every_field_to_sql() {
     let base = OrderQuery {
         page: 1,
         page_size: 2,
@@ -289,61 +289,35 @@ fn query_apply_filters_sorts_and_pages() {
         sort: SortColumn::Amount,
         descending: true,
     };
-    let r = base.apply(sample());
-    assert_eq!(r.total_count, 4);
-    assert_eq!(
-        r.items.iter().map(|o| o.base.id).collect::<Vec<_>>(),
-        [1, 5]
-    );
-    let page2 = OrderQuery {
-        page: 2,
-        ..base.clone()
-    }
-    .apply(sample());
-    assert_eq!(
-        page2.items.iter().map(|o| o.base.id).collect::<Vec<_>>(),
-        [3, 2]
-    );
-
-    let q = OrderQuery {
-        search: "kaohsiung".into(),
-        page_size: 20,
-        ..base.clone()
-    };
-    assert_eq!(q.apply(sample()).total_count, 2);
-    let q = OrderQuery {
-        search: "ord-0005".into(),
-        page_size: 20,
-        ..base.clone()
-    };
-    assert_eq!(q.apply(sample()).items[0].base.id, 5);
-    let q = OrderQuery {
+    assert!(base.filter().is_empty());
+    let f = OrderQuery {
+        search: "  kaohsiung ".into(),
         status: Some(OrderStatus::Draft),
-        page_size: 20,
-        ..base.clone()
-    };
-    assert_eq!(q.apply(sample()).total_count, 2);
-    let q = OrderQuery {
         from: NaiveDate::from_ymd_opt(2025, 11, 20),
         to: NaiveDate::from_ymd_opt(2025, 11, 30),
-        page_size: 20,
         ..base.clone()
-    };
-    assert_eq!(q.apply(sample()).total_count, 2);
-    for (col, first) in [
-        (SortColumn::OrderNumber, 1),
-        (SortColumn::OrderDate, 3),
-        (SortColumn::Customer, 2),
-        (SortColumn::PaymentStatus, 1),
-        (SortColumn::Status, 1),
+    }
+    .filter();
+    assert_eq!(f.search.as_deref(), Some("kaohsiung"));
+    assert_eq!(f.status, Some(OrderStatus::Draft));
+    assert_eq!(
+        f.from_date.unwrap().to_string(),
+        "2025-11-20 00:00:00".to_owned()
+    );
+    assert!(
+        f.to_date.unwrap()
+            > NaiveDate::from_ymd_opt(2025, 11, 30)
+                .unwrap()
+                .and_hms_opt(23, 59, 59)
+                .unwrap()
+    );
+    for col in [
+        SortColumn::OrderNumber,
+        SortColumn::OrderDate,
+        SortColumn::Customer,
+        SortColumn::PaymentStatus,
+        SortColumn::Status,
     ] {
-        let q = OrderQuery {
-            sort: col,
-            descending: false,
-            page_size: 20,
-            ..base.clone()
-        };
-        assert_eq!(q.apply(sample()).items[0].base.id, first, "{col:?}");
         assert_ne!(col.column().len(), 0);
     }
     assert_ne!(q_unfiltered_page(&base).sort_by.unwrap().len(), 0);

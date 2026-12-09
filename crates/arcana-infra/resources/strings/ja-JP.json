@@ -8,6 +8,9 @@
   "status.synced": "同期済み",
   "status.syncing": "同期中...",
   "status.syncError": "同期エラー",
+  "status.syncLocalOnly": "ローカルのみ（同期オフ）",
+  "status.syncOffline": "同期オフライン",
+  "status.syncPending": "{0} 件保留",
 
   "nav.home": "ホーム",
   "nav.orders": "注文管理",

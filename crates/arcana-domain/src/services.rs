@@ -41,6 +41,28 @@ pub trait ProductService: Send + Sync {
     async fn get_categories(&self) -> AppResult<Vec<ProductCategory>>;
 }
 
+/// Filters for a paged order query, evaluated by the database (C# `GetPagedWithFiltersAsync`
+/// optional parameters plus the order list's search box).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OrderFilter {
+    pub status: Option<OrderStatus>,
+    pub customer_id: Option<i32>,
+    /// Inclusive lower bound of `OrderDate`.
+    pub from_date: Option<Timestamp>,
+    /// Inclusive upper bound of `OrderDate`.
+    pub to_date: Option<Timestamp>,
+    /// Case-insensitive substring of the order number or customer name.
+    pub search: Option<String>,
+}
+
+impl OrderFilter {
+    /// No condition set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
 /// C# `OrderService`.
 #[async_trait]
 pub trait OrderService: Send + Sync {
@@ -59,6 +81,13 @@ pub trait OrderService: Send + Sync {
         to: Timestamp,
     ) -> AppResult<Vec<Order>>;
     async fn get_orders_by_status(&self, status: OrderStatus) -> AppResult<Vec<Order>>;
+    /// One page of the orders matching `filter`; filtering, sorting and paging run in SQL, so
+    /// the result is exact however many orders exist.
+    async fn search_orders(
+        &self,
+        request: &PageRequest,
+        filter: &OrderFilter,
+    ) -> AppResult<PagedResult<Order>>;
 }
 
 #[cfg(test)]
