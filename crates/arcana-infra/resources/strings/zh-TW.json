@@ -8,6 +8,9 @@
   "status.synced": "已同步",
   "status.syncing": "同步中...",
   "status.syncError": "同步錯誤",
+  "status.syncLocalOnly": "僅本機（未啟用同步）",
+  "status.syncOffline": "同步離線",
+  "status.syncPending": "{0} 筆待送",
 
   "nav.home": "首頁",
   "nav.orders": "訂單管理",

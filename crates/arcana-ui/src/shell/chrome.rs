@@ -95,9 +95,11 @@ impl Shell {
 
         let palette = self.palette(&ctx);
         let strings = self.vm.services().localization.clone();
+        let doc_views = self.doc_views.clone();
         let cx = ViewCx {
             l10n: l10n::Strings::new(strings.as_ref()),
             palette,
+            documents: &doc_views,
         };
 
         egui::Panel::top("menu_bar").show(ui, |ui| self.menu_bar(ui, &cx));
@@ -352,7 +354,11 @@ impl Shell {
     }
 
     fn side_nav(&mut self, ui: &mut Ui, cx: &ViewCx<'_>) {
-        let active = self.focused_route().map_or("", |r| r.nav_section());
+        let active_route = self.focused_route();
+        let active_owned = active_route
+            .as_ref()
+            .map_or_else(String::new, |r| r.nav_section().to_owned());
+        let active = active_owned.as_str();
         ui.with_layout(Layout::top_down(Align::Min), |ui| {
             ui.horizontal(|ui| {
                 let back_enabled = self.is_enabled(CommandId::Back);
@@ -436,7 +442,13 @@ impl Shell {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(chrono::Local::now().format("%Y/%m/%d %H:%M:%S").to_string());
-                ui.label(format!("🔄 {}", cx.t("status.synced")));
+                let status = crate::shell_vm::sync_status(self.vm.services().sync.as_deref());
+                let mut text = format!("{} {}", status.icon, cx.t(status.key));
+                if status.pending > 0 {
+                    text.push_str(" · ");
+                    text.push_str(&cx.tw("status.syncPending", &[status.pending.to_string()]));
+                }
+                ui.label(text);
                 let online = self.vm.services().network.is_online();
                 let (icon, key) = if online {
                     ("📶", "status.online")

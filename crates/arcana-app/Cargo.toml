@@ -10,9 +10,11 @@ repository.workspace = true
 [dependencies]
 arcana-ui.workspace = true
 arcana-infra.workspace = true
+arcana-plugin-flowchart = { path = "../../plugins/flowchart" }
 eframe.workspace = true
 egui.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+rfd.workspace = true
 uuid.workspace = true
 tracing.workspace = true
 # Screenshot tool only (`cargo run -p arcana-app --features screenshots --bin screenshots`):
@@ -24,6 +26,10 @@ screenshots = ["dep:egui_kittest"]
 
 [dev-dependencies]
 tempfile.workspace = true
+egui_kittest.workspace = true
+
+[lib]
+path = "src/lib.rs"
 
 [[bin]]
 name = "arcana-app"

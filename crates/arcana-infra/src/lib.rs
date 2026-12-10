@@ -20,6 +20,7 @@ pub mod security;
 pub mod seed;
 pub mod services;
 pub mod settings;
+pub mod sync;
 pub mod wiring;
 
 /// Core types the composition root needs without depending on `arcana-core` directly.

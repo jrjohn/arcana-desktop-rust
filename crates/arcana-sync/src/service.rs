@@ -92,6 +92,10 @@ pub trait SyncService: Send + Sync {
         payload: Option<String>,
         operation: SyncOperationType,
     ) -> AppResult<()>;
+    /// Pending count as of the last queue / sync round, readable without I/O (status bars).
+    fn pending_cached(&self) -> u64 {
+        0
+    }
     fn on_state_changed(&self, handler: SyncStateHandler);
     fn on_sync_completed(&self, handler: SyncCompletedHandler);
 }

@@ -4,15 +4,20 @@
 
 A **Local-First, Plugin-Everything** desktop application in Rust + egui — a port of
 [arcana-windows](https://github.com/jrjohn/arcana-windows) with Clean Architecture, MVVM-UDF,
-a plugin system (built-in + sandboxed WASM), and CRDT offline sync. Runs on Windows, macOS and Linux.
+a plugin system (built-in + sandboxed WASM), and CRDT offline sync (customers, over a pluggable
+transport — shared folder built in, no sync server). Runs on Windows, macOS and Linux.
+
+Every feature claim below is mapped to its code and tests in
+[`docs/readme-claims.yaml`](docs/readme-claims.yaml); anything not wired into the app is marked
+**Experimental** on the same line.
 
 [![Architecture Rating](.github/badges/architecture-rating-8-5-10-gold-svg-95adf88a.svg)](#architecture-evaluation)
 [![Rust](.github/badges/rust-edition-2024-ce422b-9c01b6a4.svg)](https://www.rust-lang.org/)
 [![rustc](.github/badges/rustc-1-100-1-ce422b-af729a12.svg)](https://github.com/jrjohn/arcana-desktop-rust/blob/main/rust-toolchain.toml)
 [![egui](.github/badges/egui-0-36-4b8bbe-a9acb0e7.svg)](https://github.com/emilk/egui)
-[![Wasmtime](.github/badges/wasmtime-49-654ff0-5cea7a32.svg)](https://wasmtime.dev/)
+[![Wasmtime](.github/badges/wasmtime-51-654ff0.svg)](https://wasmtime.dev/)
 [![Platforms](.github/badges/platforms-windows-macos-linux-informatio-f3db892e.svg)](#ci)
-[![Tests](.github/badges/tests-1254-1254-passing-brightgreen-svg-df3f474f.svg)](#testing)
+[![Tests](.github/badges/tests-1290-passing.svg)](#testing)
 [![Coverage](.github/badges/coverage-88-2-brightgreen-svg-6ceeef0a.svg)](#testing)
 [![License](.github/badges/license-mit-blue-svg-cd905e0a.svg)](LICENSE)
 
@@ -139,7 +144,7 @@ flowchart TB
     SHELL --> VM
     VM --> VIEW
     SHELL --> HOST
-    SHELL --> FC
+    APP --> FC
     VM --> INFRA
     HOST --> API
     HOST --> WASM
@@ -185,9 +190,9 @@ flowchart LR
     ui --> infra
     ui --> papi
     ui --> phost
-    ui --> flow
     app[arcana-app] --> ui
     app --> infra
+    app --> flow
 ```
 
 | Crate | Rust LOC (src + tests) | May depend on |
@@ -200,8 +205,8 @@ flowchart LR
 | `arcana-plugin-wasm` | 892 | core |
 | `arcana-plugin-host` | 11,212 | core, plugin-api, plugin-wasm |
 | `arcana-infra` | 8,671 | core, domain, data, sync, plugin-api, plugin-host |
-| `arcana-ui` | 11,070 | core, domain, infra, plugin-api, plugin-host, plugin-flowchart |
-| `arcana-app` | 453 | ui, infra |
+| `arcana-ui` | 11,070 | core, domain, infra, plugin-api, plugin-host |
+| `arcana-app` | 453 | ui, infra, plugin-flowchart |
 | `arcana-plugin-flowchart` (`plugins/flowchart`) | 4,988 | core, plugin-api |
 | `xtask` | 122 | — |
 | **Total (12 workspace packages)** | **51,898** | |
@@ -210,6 +215,14 @@ Plus `plugins-wasm/example` (73 lines), the sample third-party WASM component, b
 workspace by `scripts/build-wasm-example.sh`.
 
 ## Plugin System
+
+**Plugin boundary:** `arcana-ui` links no plugin crate. A built-in plugin that brings its own
+document tab (FlowChart) implements `arcana_ui::plugin_document::PluginDocumentFactory`
+(view-model side) and `arcana_ui::shell::plugin_document_view::PluginDocumentView` (drawing);
+the composition root (`arcana-app/src/plugins`) registers both together with the plugin
+instance, and the shell opens it as `Route::PluginDocument`. `cargo xtask layers` (and the
+`ui_does_not_depend_on_any_plugin_crate` test) fail if any crate other than `arcana-app` depends
+on a crate under `plugins/`.
 
 Two kinds of plugins share one contract (`arcana-plugin-api`) and one host (`arcana-plugin-host`):
 **built-in** Rust plugins (FlowChart) linked into the app, and **third-party** WebAssembly
@@ -278,29 +291,43 @@ sequenceDiagram
 
 ## CRDT Sync System
 
-Every syncable entity carries a vector clock. Local writes go to a pending queue; remote changes
-are compared clock-to-clock, and concurrent edits go through a conflict resolver.
+Opt-in: set `ARCANA_SYNC_DIR` to a folder every replica can reach (network share, synced
+folder, USB stick); `ARCANA_SYNC_INTERVAL_SECS` sets the background round (default 30 s).
+Unset, the app is local-only and the status bar says so. Each replica keeps a stable node id in
+`<data dir>/sync/node-id`. With sync on, a fresh replica is not seeded with demo data — it
+receives data from the others.
+
+**What is replicated:** customers (create / update / delete). Orders and products are
+**Experimental / not replicated yet** — orders reference customers by per-replica integer id.
 
 ```mermaid
 flowchart LR
-    LOCAL[Local edit] --> VC[Increment<br/>vector clock]
-    VC --> Q[(Pending sync queue)]
-    Q --> T[Transport]
-    T --> REMOTE[Remote change]
-    REMOTE --> CMP{Compare clocks}
-    CMP -->|remote newer| APPLY[Apply remote]
-    CMP -->|local newer| KEEP[Keep local]
-    CMP -->|concurrent| RES[Conflict resolver]
-    RES --> LWW[LastWriterWins]
-    RES --> FWW[FirstWriterWins]
-    RES --> FLM[FieldLevelMerge]
-    RES --> KB[KeepBoth]
-    RES --> CUS[Custom]
+    W[CustomerService write] --> D[SyncingCustomerService]
+    D --> R[CrdtReplica.record_local<br/>changed fields → LWW registers<br/>vector clock ++]
+    R --> S[(CrdtState)]
+    R --> Q[(SyncQueue)]
+    Q --> QS[QueueSyncService round]
+    QS -->|push| T[SyncTransport<br/>FileSyncTransport / your impl]
+    T -->|pull| QS
+    QS --> A[CrdtReplica.apply<br/>merge = per-field LWW + clock join]
+    A --> P[CustomerProjection<br/>writes Customers table]
+    A --> S
+    QS --> UI[Status bar:<br/>synced / syncing / offline / error · N pending]
 ```
 
-CRDT types in `arcana-sync`: vector clock, LWW register, multi-value register; field policies
-(`LocalOnly` / `RemoteOnly` / …) drive field-level merge. Property tests (`crdt_properties`) check
-the merge laws.
+- **Conflict rule:** field-level last-writer-wins. A local write is stamped no earlier than
+  anything the replica has seen, so an edit made after receiving a change beats it even with
+  skewed clocks; equal stamps go to the greater node id. Concurrent edits to different fields
+  both survive. The merge is commutative, associative and idempotent, so replicas converge.
+- **Offline:** when the transport fails (shared folder missing), the round reports `Offline`,
+  writes stay in `SyncQueue`, and the next successful round sends them.
+- **Transport:** `SyncTransport` is two async methods (`push`, `pull`). Built in:
+  `FileSyncTransport` (shared folder, per-node JSON-lines logs, local read cursors) and
+  `LoopbackHub` (in-memory, tests). There is no sync server; an HTTP/TCP transport only has to
+  implement the trait and be passed in `SyncSetup`.
+- **Experimental (library only):** `MvRegister` and the `ConflictResolver` strategies
+  (LastWriterWins / FirstWriterWins / FieldLevelMerge / KeepBoth / Custom) are implemented and
+  property-tested in `arcana-sync` but no app path uses them; the app uses per-field LWW.
 
 ## Key Features
 
@@ -308,13 +335,13 @@ the merge laws.
 |---|---|
 | **Clean Architecture** | 12 workspace packages, dependency direction enforced by `cargo xtask layers` in CI |
 | **MVVM UDF** | Input → State → Effect view models; I/O only through effects interpreted by the shell |
-| **Plugins** | Built-in (FlowChart editor) + sandboxed WASM components; manifest permissions, semver dependencies, activation events, menu/view/command contributions |
-| **Offline sync** | Vector clocks, LWW / MV registers, 5 conflict-resolution strategies, pending queue |
+| **Plugins** | Built-in (FlowChart editor, registered by the app — `arcana-ui` links no plugin crate) + sandboxed WASM components; manifest permissions, semver dependencies, activation events, menu/view/command contributions |
+| **Offline sync** | Customers replicate through vector clocks + per-field LWW, pending queue, pluggable transport (shared folder built in), status bar indicator. MV registers and the 5 conflict-resolution strategies: **Experimental** (library + tests, not used by the app) |
 | **Security** | PBKDF2-SHA256 password hashing (100,000 iterations, versioned hash format), authorization service, permission manager |
-| **Data** | SQLite via sqlx with migrations; repositories + unit of work |
+| **Data** | SQLite via sqlx with migrations; repositories + unit of work; order list filters, sorts and pages in SQL (exact past 10,000 orders) |
 | **i18n** | en-US, zh-TW, ja-JP with system-locale detection; per-OS CJK font fallback |
 | **Themes** | Light / dark |
-| **Platforms** | Windows (.msi), macOS (.dmg), Linux (.deb, .AppImage) |
+| **Platforms** | Windows (.msi), macOS (.dmg), Linux (.deb, .AppImage) — built by the release workflow, not covered by `cargo test` |
 
 ## Project Structure
 
@@ -324,13 +351,13 @@ arcana-desktop-rust/
 │   ├── arcana-core/          # errors, result types, shared abstractions
 │   ├── arcana-domain/        # entities (customer, product, order), validators
 │   ├── arcana-data/          # SQLite (sqlx), repositories, unit of work
-│   ├── arcana-sync/          # CRDT: vector clock, LWW, MV register, conflict resolver
+│   ├── arcana-sync/          # CRDT: vector clock, LWW, CRDT replica, queue sync, transports
 │   ├── arcana-plugin-api/    # plugin contracts, manifest, contributions
 │   ├── arcana-plugin-host/   # lifecycle, dependency resolver, registries, permissions
 │   ├── arcana-plugin-wasm/   # Wasmtime component-model sandbox
 │   ├── arcana-infra/         # auth, security, locale, services
 │   ├── arcana-ui/            # egui shell, pages, view models, theme, l10n
-│   └── arcana-app/           # composition root (+ screenshots bin)
+│   └── arcana-app/           # composition root, built-in plugin registration (+ screenshots bin)
 ├── plugins/flowchart/        # built-in FlowChart editor plugin
 ├── plugins-wasm/example/     # sample third-party WASM plugin
 ├── xtask/                    # `cargo xtask layers`
@@ -389,7 +416,7 @@ needs an Apple Developer account secret in CI); Windows Authenticode signing of 
 
 ## Testing
 
-**1,254 tests, all passing** (1 ignored) — `cargo test --workspace` on macOS, 2026-10-16.
+**1,290 tests, all passing** (1 ignored) — `cargo test --workspace` on macOS, 2026-12-09 (per-crate table and coverage below are from 2026-10-16).
 **Line coverage 88.2%** (regions 86.5%, functions 89.2%) — `cargo llvm-cov --workspace --summary-only`.
 
 ### Test Summary by Crate
@@ -477,9 +504,9 @@ measurement behind it, and the overall is the plain average.
 | **Clean Architecture** | 9.5/10 | Two independent gates in CI: crate allow-list (`cargo xtask layers`) and arch-qube `rust-desktop` 100/100 with every file classified; Impl types named only in the composition root |
 | **Plugin System** | 9.0/10 | Built-in + Wasmtime component sandbox, permission-gated imports, semver dependency resolution; plugin-host 391 tests |
 | **MVVM UDF** | 9.0/10 | Input/State/Effect on every page and on the shell (`ShellViewModel`); views only render and emit inputs (arch-qube boundary-logic check passes) |
-| **Sync Engine** | 9.0/10 | Vector clocks, LWW/MV registers, 5 strategies, property tests; 138 tests, 97.6% line coverage |
+| **Sync Engine** | 8.0/10 | Wired into the app for customers (replica, queue, shared-folder transport, status bar) with two-replica convergence / offline tests; orders + products not replicated, MV register and resolver strategies library-only |
 | **Security** | 8.5/10 | PBKDF2-SHA256 100k iterations with versioned hashes, authorization + permission manager; no at-rest DB encryption |
-| **Testing** | 9.0/10 | 1,254 tests, 88.2% line coverage; `arcana-app` 52.8%, GUI covered by kittest flows + Linux GUI smoke |
+| **Testing** | 9.0/10 | 1,290 tests; 88.2% line coverage (measured 2026-10-16); `arcana-app` 52.8%, GUI covered by kittest flows + Linux GUI smoke |
 | **Code Quality** | 9.5/10 | Sonar A/A/A, 0 bugs, 0 vulnerabilities, 0.9% duplication; clippy pedantic `-D warnings` |
 | **Cross-Platform** | 9.0/10 | Windows / macOS / Linux all green in one pipeline; .msi / .dmg / .deb / .AppImage |
 | **Distribution** | 6.5/10 | Installers are unsigned (no Authenticode, no Developer ID / notarization) |
@@ -507,6 +534,6 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 <div align="center">
 
-**Built with Rust (edition 2024) | egui / eframe 0.36 | Wasmtime 49 | sqlx + SQLite | Tokio**
+**Built with Rust (edition 2024) | egui / eframe 0.36 | Wasmtime 51 | sqlx + SQLite | Tokio**
 
 </div>

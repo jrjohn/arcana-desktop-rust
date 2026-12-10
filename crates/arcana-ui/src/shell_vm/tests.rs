@@ -33,6 +33,7 @@ fn fixture() -> Fixture {
         &svc,
         Arc::new(ProbeNetworkMonitor::new(StaticProbe(true))),
         dir.path(),
+        crate::plugin_document::BuiltinPlugins::default(),
     );
     ui.app_settings.set_language_code("en-US");
     let vm = ShellViewModel::new(ui, rt.handle().clone(), 4);
@@ -270,4 +271,50 @@ fn tab_back_stack_push_and_pop() {
     assert!(t.can_go_back());
     assert!(t.back());
     assert!(matches!(t.page, Page::PluginManager(_)));
+}
+
+#[test]
+fn status_bar_sync_indicator_follows_the_real_sync_service() {
+    use arcana_infra::sync::{LoopbackHub, SyncSetup};
+    assert_eq!(sync_status(None).key, "status.syncLocalOnly");
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let hub = LoopbackHub::new();
+    let svc = rt
+        .block_on(ArcanaServices::in_memory(ArcanaConfig {
+            token_key: b"shell-vm-sync-key-0123456789abc!".to_vec(),
+            token_options: TokenServiceOptions::default(),
+            settings_path: dir.path().join("prefs.json"),
+            app_settings_path: dir.path().join("settings.json"),
+        }))
+        .unwrap()
+        .with_sync(SyncSetup {
+            node_id: "ui-node".into(),
+            transport: Arc::new(hub.transport()),
+            interval: Duration::from_secs(3600),
+        });
+    let ui = UiServices::from_arcana(
+        &svc,
+        Arc::new(ProbeNetworkMonitor::new(StaticProbe(true))),
+        dir.path(),
+        crate::plugin_document::BuiltinPlugins::default(),
+    );
+    let sync = ui.sync.clone().expect("sync reaches the UI");
+    hub.set_online(false).unwrap();
+    rt.block_on(svc.customers.create_customer(arcana_domain::Customer {
+        code: "UI1".into(),
+        name: "Status Bar".into(),
+        is_active: true,
+        ..arcana_domain::Customer::default()
+    }))
+    .unwrap();
+    assert_eq!(sync_status(Some(sync.as_ref())).pending, 1);
+    assert!(rt.block_on(sync.sync_now()).is_err());
+    let s = sync_status(Some(sync.as_ref()));
+    assert_eq!((s.key, s.pending), ("status.syncOffline", 1));
+    hub.set_online(true).unwrap();
+    rt.block_on(sync.sync_now()).unwrap();
+    let s = sync_status(Some(sync.as_ref()));
+    assert_eq!((s.key, s.pending), ("status.synced", 0));
 }

@@ -61,16 +61,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &svc,
         Arc::new(ProbeNetworkMonitor::new(StaticProbe(true))),
         &tmp,
+        arcana_app::plugins::builtin_plugins(),
     );
     ui.app_settings.set_language_code("en-US");
     ui.app_settings.set_theme_id("ForestGreen");
-    let shell = Shell::new(ui, rt.handle().clone());
+    let mut shell = Shell::new(ui, rt.handle().clone());
+    shell.set_document_views(arcana_app::plugins::document_views());
     let mut h = Harness::builder()
         .with_size(egui::vec2(1260.0, 800.0))
         .with_pixels_per_point(1.0)
         .wgpu()
         .build_ui_state(|ui, shell: &mut Shell| shell.show(ui), shell);
-    fonts::install(&h.ctx);
+    fonts::install_with(&h.ctx, |f| {
+        arcana_app::plugins::builtin_plugins()
+            .documents
+            .install_fonts(f);
+    });
 
     save(&mut h, &dir, "home")?;
 

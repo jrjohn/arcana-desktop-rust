@@ -7,6 +7,10 @@
 #[cfg(test)]
 mod tests;
 
+mod sync_status;
+
+pub use sync_status::{SyncStatus, sync_status};
+
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -312,7 +316,7 @@ impl ShellViewModel {
             && let Some(tab) = origin
             && let Some(t) = self.tabs.get_mut(&tab)
         {
-            let (page, page_fx) = Page::open(&req.route, &snapshot);
+            let (page, page_fx) = Page::open(&req.route, &snapshot, &self.svc.documents);
             t.push(page);
             self.apply(tab, page_fx, fx);
             return tab;
@@ -325,7 +329,7 @@ impl ShellViewModel {
         }
         let id = TabId(self.next_id);
         self.next_id += 1;
-        let (page, page_fx) = Page::open(&req.route, &snapshot);
+        let (page, page_fx) = Page::open(&req.route, &snapshot, &self.svc.documents);
         self.tabs.insert(id, Tab::new(id, page));
         fx.extend([ShellEffect::DockPush(id), ShellEffect::DockFocus(id)]);
         self.apply(id, page_fx, fx);

@@ -41,6 +41,7 @@ fn fixture() -> Fixture {
         &svc,
         Arc::new(ProbeNetworkMonitor::new(StaticProbe(true))),
         dir.path(),
+        crate::plugin_document::BuiltinPlugins::default(),
     );
     ui.app_settings.set_language_code("en-US");
     let mut shell = Shell::new(ui, rt.handle().clone());
@@ -563,32 +564,9 @@ fn home_quick_actions_and_function_tree_come_from_contributions() {
         .map(|a| a.command.clone())
         .collect();
     assert!(cmds.contains(&"order.new".to_owned()), "{cmds:?}");
-    assert!(cmds.contains(&"flowchart.new".to_owned()), "{cmds:?}");
-    let tree = super::plugins::function_tree(
-        &f.shell
-            .services()
-            .plugins
-            .host
-            .services
-            .menus
-            .all_menu_items(),
-        &["OrderListPage"],
-    );
-    assert!(
-        tree.iter()
-            .any(|c| c.command.as_deref() == Some("flowchart.new"))
-    );
     let module = f
         .shell
         .contributed(MenuLocation::ModuleQuickAccess, Some("OrderModule"));
     assert!(module.iter().any(|c| c.id == "module.order.new"));
-    // Clicking a contributed quick action runs the plugin command.
-    let before = f.shell.tabs().len();
-    f.shell.send(
-        home,
-        PageMsg::Home(crate::pages::home::Input::RunCommand(
-            "flowchart.new".into(),
-        )),
-    );
-    assert_eq!(f.shell.tabs().len(), before + 1);
+    // Running a contributed quick action end to end: arcana-app/tests/flowchart_ui.rs.
 }

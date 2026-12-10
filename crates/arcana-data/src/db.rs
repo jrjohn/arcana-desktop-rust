@@ -179,8 +179,9 @@ mod tests {
     }
 
     #[tokio::test]
-    /// 13 app tables (M2) + the 3 plugin tables of C# `PluginDbContext` (M5).
-    async fn migrations_create_the_sixteen_tables() {
+    /// 13 app tables (M2) + the 3 plugin tables of C# `PluginDbContext` (M5) + `CrdtState`
+    /// (replication).
+    async fn migrations_create_the_seventeen_tables() {
         let db = Db::in_memory().await.unwrap();
         let mut c = db.lock().await.unwrap();
         let names: Vec<(String,)> = sqlx::query_as(
@@ -195,6 +196,7 @@ mod tests {
             names,
             [
                 "AuditLogs",
+                "CrdtState",
                 "Customers",
                 "OrderItems",
                 "Orders",

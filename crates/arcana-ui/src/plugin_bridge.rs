@@ -3,11 +3,11 @@
 
 use arcana_infra::plugin_runtime::PluginRuntime;
 use arcana_plugin_api::{MessageLevel, WindowRequest, WindowService as _};
-use arcana_plugin_flowchart::plugin::EditorArgs;
 
 use crate::commands::{CommandId, CommandRegistry};
 use crate::effect::{Notice, NoticeLevel, Text};
-use crate::nav::{FlowMode, NavRequest, PluginNavRequest as PluginNav, Route, routes};
+use crate::nav::{NavRequest, PluginNavRequest as PluginNav, Route};
+use crate::plugin_document::PluginDocuments;
 
 /// One thing the shell must do in response to a plugin request.
 #[derive(Debug)]
@@ -32,24 +32,18 @@ pub struct ConfirmRequest {
 
 type Param = Option<Box<dyn std::any::Any + Send>>;
 
-fn flow_mode(parameter: Option<&Box<dyn std::any::Any + Send>>) -> FlowMode {
-    match parameter.and_then(|p| p.downcast_ref::<EditorArgs>()) {
-        Some(EditorArgs::Sample) => FlowMode::Sample,
-        Some(EditorArgs::OpenDialog) => FlowMode::OpenDialog,
-        Some(EditorArgs::Open(p)) => FlowMode::Open(p.clone()),
-        Some(EditorArgs::New) | None => FlowMode::New,
-    }
-}
-
-/// Resolve a plugin route id (plus its parameter) to a shell route.
+/// Resolve a plugin route id (plus its parameter) to a shell route: a registered plugin
+/// document first, then the shell's own routes.
 #[must_use]
 pub fn route_for(
     route_id: &str,
     parameter: Option<&Box<dyn std::any::Any + Send>>,
+    documents: &PluginDocuments,
 ) -> Option<Route> {
-    if route_id == routes::FLOWCHART {
-        return Some(Route::FlowChart {
-            mode: flow_mode(parameter),
+    if let Some(factory) = documents.find(route_id) {
+        return Some(Route::PluginDocument {
+            route_id: route_id.to_owned(),
+            arg: factory.encode_arg(parameter.map(AsRef::as_ref)),
         });
     }
     Route::from_id(route_id)
@@ -62,29 +56,33 @@ fn developing() -> ShellAction {
     ))
 }
 
-fn open(route_id: &str, parameter: &Param) -> ShellAction {
-    route_for(route_id, parameter.as_ref()).map_or_else(developing, |r| {
+fn open(route_id: &str, parameter: &Param, documents: &PluginDocuments) -> ShellAction {
+    route_for(route_id, parameter.as_ref(), documents).map_or_else(developing, |r| {
         ShellAction::Navigate(NavRequest::new_tab(r))
     })
 }
 
-fn within_tab(route_id: &str, parameter: &Param) -> Option<ShellAction> {
-    route_for(route_id, parameter.as_ref())
+fn within_tab(
+    route_id: &str,
+    parameter: &Param,
+    documents: &PluginDocuments,
+) -> Option<ShellAction> {
+    route_for(route_id, parameter.as_ref(), documents)
         .map(|r| ShellAction::Navigate(NavRequest::within_tab(r)))
 }
 
 /// The action for one plugin navigation request (`None` = nothing to do).
 #[must_use]
-pub fn nav_action(req: PluginNav) -> Option<ShellAction> {
+pub fn nav_action(req: PluginNav, documents: &PluginDocuments) -> Option<ShellAction> {
     match req {
         PluginNav::Open {
             route_id,
             parameter,
-        } => Some(open(&route_id, &parameter)),
+        } => Some(open(&route_id, &parameter, documents)),
         PluginNav::WithinTab {
             route_id,
             parameter,
-        } => within_tab(&route_id, &parameter),
+        } => within_tab(&route_id, &parameter, documents),
         PluginNav::Back => Some(ShellAction::Back),
         PluginNav::Forward => None,
         PluginNav::Close => Some(ShellAction::Close),
@@ -120,12 +118,12 @@ pub fn window_action(req: WindowRequest) -> ShellAction {
 }
 
 /// Drain every plugin queue, in order: navigation, shell commands, window requests.
-pub fn drain(rt: &PluginRuntime) -> Vec<ShellAction> {
+pub fn drain(rt: &PluginRuntime, documents: &PluginDocuments) -> Vec<ShellAction> {
     let mut out: Vec<ShellAction> = rt
         .nav
         .drain()
         .into_iter()
-        .filter_map(|r| nav_action(PluginNav::from(r)))
+        .filter_map(|r| nav_action(PluginNav::from(r), documents))
         .collect();
     out.extend(
         rt.take_shell_commands()
@@ -200,32 +198,65 @@ pub fn run_command(rt: &PluginRuntime, name: &str) -> CommandOutcome {
 mod tests {
     use super::*;
 
+    /// A plugin document factory that records the parameter it was handed.
+    struct Note;
+    impl crate::plugin_document::PluginDocumentFactory for Note {
+        fn route_id(&self) -> &'static str {
+            "NotePage"
+        }
+        fn encode_arg(&self, p: Option<&(dyn std::any::Any + Send)>) -> Option<String> {
+            p.and_then(|p| p.downcast_ref::<String>()).cloned()
+        }
+        fn open(
+            &self,
+            _arg: Option<&str>,
+        ) -> (
+            Box<dyn crate::plugin_document::PluginDocument>,
+            Vec<crate::effect::Effect<crate::plugin_document::DocTask>>,
+        ) {
+            unreachable!("not opened in these tests")
+        }
+    }
+
+    fn docs() -> PluginDocuments {
+        PluginDocuments::new(vec![std::sync::Arc::new(Note)])
+    }
+
     #[test]
-    fn flowchart_route_carries_editor_args() {
-        let p: Box<dyn std::any::Any + Send> = Box::new(EditorArgs::Sample);
+    fn registered_plugin_route_carries_its_encoded_arg() {
+        let p: Box<dyn std::any::Any + Send> = Box::new("sample".to_owned());
         assert_eq!(
-            route_for(routes::FLOWCHART, Some(&p)),
-            Some(Route::FlowChart {
-                mode: FlowMode::Sample
+            route_for("NotePage", Some(&p), &docs()),
+            Some(Route::PluginDocument {
+                route_id: "NotePage".into(),
+                arg: Some("sample".into()),
             })
         );
-        assert_eq!(route_for("SettingsPage", None), Some(Route::Settings));
-        assert_eq!(route_for("ProductCategoriesPage", None), None);
+        assert_eq!(
+            route_for("NotePage", None, &PluginDocuments::default()),
+            None
+        );
+        assert_eq!(
+            route_for("SettingsPage", None, &docs()),
+            Some(Route::Settings)
+        );
+        assert_eq!(route_for("ProductCategoriesPage", None, &docs()), None);
     }
 
     #[test]
     fn unknown_route_notifies_and_forward_is_ignored() {
+        let d = docs();
         let open = PluginNav::Open {
             route_id: "Nope".into(),
             parameter: None,
         };
-        assert!(matches!(nav_action(open), Some(ShellAction::Notify(_))));
-        assert!(nav_action(PluginNav::Forward).is_none());
+        assert!(matches!(nav_action(open, &d), Some(ShellAction::Notify(_))));
+        assert!(nav_action(PluginNav::Forward, &d).is_none());
         let within = PluginNav::WithinTab {
             route_id: "Nope".into(),
             parameter: None,
         };
-        assert!(nav_action(within).is_none());
+        assert!(nav_action(within, &d).is_none());
     }
 
     #[test]

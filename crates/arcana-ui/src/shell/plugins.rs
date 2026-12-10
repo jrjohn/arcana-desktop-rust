@@ -98,7 +98,9 @@ impl Shell {
 
     /// Apply navigation, shell commands and window requests plugins queued.
     pub fn pump_plugins(&mut self) {
-        for action in plugin_bridge::drain(&self.vm.services().plugins) {
+        for action in
+            plugin_bridge::drain(&self.vm.services().plugins, &self.vm.services().documents)
+        {
             self.apply_plugin(action);
         }
     }

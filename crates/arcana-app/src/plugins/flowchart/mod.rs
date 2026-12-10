@@ -1,4 +1,6 @@
-//! `FlowChart` editor tab (C# `FlowChartEditorPage` hosted in a document tab).
+//! `FlowChart` editor tab (C# `FlowChartEditorPage` hosted in a document tab), registered by
+//! the composition root as a plugin document ([`arcana_ui::plugin_document`]); the shell
+//! itself does not depend on the `FlowChart` crate.
 //!
 //! The editor VM and canvas live in `arcana-plugin-flowchart`; this page wraps them: it turns
 //! the editor's file effects into a native file dialog (`rfd`, run off the UI thread) and
@@ -16,19 +18,26 @@ use arcana_plugin_flowchart::Diagram;
 use arcana_plugin_flowchart::serializer::{self, DiagramFormat};
 use arcana_plugin_flowchart::vm::{EditorViewModel, Effect as EditorEffect, Input as EditorInput};
 
-use crate::effect::{Effect, Notice, NoticeLevel, Text};
-use crate::nav::FlowMode;
-use crate::services::UiServices;
+use arcana_ui::dialogs::native_dialogs_enabled;
+use arcana_ui::effect::{Effect, Notice, NoticeLevel, Text};
 
-mod view;
+mod canvas;
+mod document;
 
-pub use view::show;
+pub use canvas::show;
+pub use document::{FlowChartDocument, FlowChartDocumentView, FlowChartDocuments, ROUTE_ID};
+
+/// How the editor tab opens (C# `EditorArgs`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum FlowMode {
+    New,
+    Sample,
+    OpenDialog,
+    Open(String),
+}
 
 /// A dialog that returned nothing faster than this never showed (no portal).
 pub const INSTANT_CANCEL: Duration = Duration::from_millis(300);
-
-/// Environment switch: `ARCANA_NATIVE_DIALOGS=0` always uses the path prompt.
-pub const NATIVE_DIALOGS_ENV: &str = "ARCANA_NATIVE_DIALOGS";
 
 /// Which file operation the path prompt is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,10 +184,6 @@ impl ViewModel {
 /// Suggested name for "Save As".
 pub const DEFAULT_FILE_NAME: &str = "diagram.afc";
 
-pub(crate) fn native_dialogs_enabled() -> bool {
-    std::env::var(NATIVE_DIALOGS_ENV).map_or(true, |v| v != "0")
-}
-
 /// Show the native dialog; see the module docs for the fallback rule.
 async fn pick(kind: PromptKind) -> Input {
     if !native_dialogs_enabled() {
@@ -203,7 +208,7 @@ async fn pick(kind: PromptKind) -> Input {
 }
 
 /// Perform a file task.
-pub async fn run(task: Task, _svc: UiServices) -> Input {
+pub async fn run(task: Task) -> Input {
     if let Task::Pick(kind) = task {
         return pick(kind).await;
     }

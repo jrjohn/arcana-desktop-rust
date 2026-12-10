@@ -1,0 +1,174 @@
+# Every feature claim in README.md, mapped to the code that implements it and the tests that
+# prove it runs. A claim without both is marked `status: experimental` with what exists today.
+# Format (to be aligned with an arch-qube rule later):
+#   - id:       stable key
+#     readme:   exact fragment of the README sentence/table row making the claim
+#     status:   wired | experimental
+#     wired:    [crate::path::Symbol, ...]   # production code path the claim relies on
+#     tests:    [crate/test-file::test_name] # tests that fail if the claim stops being true
+#     note:     limits of the claim (optional)
+version: 1
+claims:
+  - id: local-first-sqlite
+    readme: "Local-First"
+    status: wired
+    wired: [arcana_data::Db, arcana_infra::wiring::ArcanaServices::open]
+    tests:
+      - arcana-app/src/bootstrap.rs::bootstrap_creates_and_seeds_then_reuses
+      - arcana-data/tests/unit_of_work_tests.rs::transaction_commit_persists_and_counts_rows
+
+  - id: crdt-offline-sync
+    readme: "CRDT offline sync"
+    status: wired
+    wired:
+      - arcana_infra::wiring::ArcanaServices::with_sync
+      - arcana_infra::sync::SyncingCustomerService
+      - arcana_infra::sync::CustomerProjection
+      - arcana_sync::CrdtReplica
+      - arcana_sync::CrdtDocument
+      - arcana_sync::QueueSyncService
+      - arcana_sync::FileSyncTransport
+      - arcana_app::bootstrap::sync_setup   # ARCANA_SYNC_DIR
+      - arcana_ui::shell_vm::sync_status   # status bar
+    tests:
+      - arcana-infra/tests/crdt_sync_tests.rs::offline_concurrent_edits_converge
+      - arcana-infra/tests/crdt_sync_tests.rs::writes_queue_while_offline_and_flush_on_reconnect
+      - arcana-infra/tests/crdt_sync_tests.rs::delete_replicates_to_the_other_replica
+      - arcana-infra/tests/crdt_sync_tests.rs::any_transport_works_loopback_hub
+      - arcana-sync/tests/crdt_document_tests.rs::concurrent_edits_merge_field_by_field_and_commute
+      - arcana-sync/tests/crdt_document_tests.rs::equal_timestamps_tie_break_by_node_id
+      - arcana-sync/tests/file_transport_tests.rs::nodes_see_each_others_changes_once
+      - arcana-app/src/bootstrap.rs::two_bootstrapped_apps_replicate_through_the_shared_folder
+      - arcana-ui/src/shell_vm/tests.rs::status_bar_sync_indicator_follows_the_real_sync_service
+    note: >-
+      Replicated entity: customers. Orders and products are local-only (orders reference
+      customers by per-replica integer id). Transport: shared folder (FileSyncTransport) or any
+      SyncTransport impl; there is no sync server.
+
+  - id: clean-architecture-layers
+    readme: "dependency direction enforced by `cargo xtask layers` in CI"
+    status: wired
+    wired: [xtask::check, scripts/ci-check.sh]
+    tests:
+      - xtask/src/main.rs::workspace_layers_hold
+
+  - id: plugin-boundary
+    readme: "`arcana-ui` links no plugin crate"
+    status: wired
+    wired:
+      - arcana_ui::plugin_document::PluginDocumentFactory
+      - arcana_ui::shell::plugin_document_view::PluginDocumentView
+      - arcana_ui::plugin_document::BuiltinPlugins
+      - arcana_app::plugins::builtin_plugins
+      - arcana_app::plugins::document_views
+    tests:
+      - xtask/src/main.rs::ui_does_not_depend_on_any_plugin_crate
+      - arcana-ui/src/plugin_bridge.rs::registered_plugin_route_carries_its_encoded_arg
+      - arcana-app/tests/flowchart_ui.rs::flowchart_opens_from_tools_menu_and_edits_with_undo
+
+  - id: mvvm-udf
+    readme: "Input → State → Effect view models; I/O only through effects interpreted by the shell"
+    status: wired
+    wired: [arcana_ui::effect::Effect, arcana_ui::shell_vm::ShellViewModel]
+    tests:
+      - arcana-ui/tests/ui_flows.rs::order_list_detail_edit_save
+      - arcana-ui/src/effect.rs::map_preserves_every_variant
+
+  - id: builtin-plugins
+    readme: "Built-in (FlowChart editor)"
+    status: wired
+    wired: [arcana_plugin_flowchart::plugin::FlowChartPlugin, arcana_app::plugins::flowchart::FlowChartDocuments, arcana_app::plugins::flowchart::FlowChartDocumentView]
+    tests:
+      - arcana-app/tests/flowchart_ui.rs::flowchart_opens_from_tools_menu_and_edits_with_undo
+      - arcana-app/tests/flowchart_ui.rs::flowchart_quick_action_is_contributed_and_opens_a_tab
+      - arcana-app/src/plugins/flowchart/document.rs::args_round_trip_through_the_route
+
+  - id: wasm-sandbox
+    readme: "sandboxed WASM components"
+    status: wired
+    wired: [arcana_plugin_wasm::WasmSandbox, arcana_plugin_host::WasmLoader]
+    tests:
+      - arcana-plugin-wasm/tests/sandbox.rs::log_is_dropped_without_grant
+      - arcana-plugin-host/tests/wasm_host_tests.rs::wasm_package_installs_activates_lazily_and_renders
+      - arcana-plugin-host/tests/wasm_host_tests.rs::wasm_file_read_denied_until_approved
+
+  - id: plugin-manifest-features
+    readme: "manifest permissions, semver dependencies, activation events, menu/view/command contributions"
+    status: wired
+    wired: [arcana_plugin_host::PluginHost]
+    tests:
+      - arcana-plugin-host/tests/permission_manager_tests.rs::check_permission_denied_should_return_deny
+      - arcana-plugin-host/tests/dependency_resolver_tests.rs::resolve_simple_dependency_should_order_correctly
+      - arcana-plugin-host/tests/activation_event_service_tests.rs::register_with_events_pending
+      - arcana-ui/tests/ui_flows.rs::plugin_manager_lists_built_ins_and_menus_work
+
+  - id: sync-vector-clock-lww
+    readme: "Vector clocks, LWW"
+    status: wired
+    wired: [arcana_sync::VectorClock, arcana_sync::LwwMap, arcana_sync::CrdtDocument]
+    tests:
+      - arcana-sync/tests/crdt_document_tests.rs::concurrent_edits_merge_field_by_field_and_commute
+      - arcana-infra/tests/crdt_sync_tests.rs::offline_concurrent_edits_converge
+
+  - id: sync-mv-register-and-strategies
+    readme: "MV registers, 5 conflict-resolution strategies"
+    status: experimental
+    wired: []
+    tests:
+      - arcana-sync/tests/conflict_resolver_tests.rs::resolve_local_happened_after_should_return_local
+      - arcana-sync/tests/crdt_properties.rs
+    note: >-
+      Library + tests only. The app's replication resolves every conflict with field-level
+      LWW; MvRegister and the ConflictResolver strategies are not used by any app path.
+
+  - id: sync-pending-queue
+    readme: "pending queue"
+    status: wired
+    wired: [arcana_sync::QueueSyncService, arcana_data::SyncQueueItem]
+    tests:
+      - arcana-infra/tests/crdt_sync_tests.rs::writes_queue_while_offline_and_flush_on_reconnect
+
+  - id: security
+    readme: "PBKDF2-SHA256 password hashing (100,000 iterations, versioned hash format), authorization service, permission manager"
+    status: wired
+    wired: [arcana_infra::security::PasswordHasherImpl, arcana_infra::security::AuthorizationServiceImpl]
+    tests:
+      - arcana-infra/tests/password_hasher_tests.rs::needs_rehash_low_iterations_should_return_true
+      - arcana-infra/tests/password_hasher_tests.rs::verify_password_wrong_version_should_return_false
+
+  - id: data-layer
+    readme: "SQLite via sqlx with migrations; repositories + unit of work"
+    status: wired
+    wired: [arcana_data::MIGRATOR, arcana_data::SqliteUnitOfWork, arcana_data::OrderRepositoryImpl]
+    tests:
+      - arcana-data/tests/unit_of_work_tests.rs::transaction_rollback_discards_writes
+
+  - id: order-filter-in-sql
+    readme: "Order list filters, sorts and pages in SQL"
+    status: wired
+    wired: [arcana_domain::services::OrderService::search_orders, arcana_data::OrderDao::find_paged_with_filters]
+    tests:
+      - arcana-ui/tests/order_list_large.rs::filters_beyond_ten_thousand_orders_are_exact
+      - arcana-data/tests/specialized_repository_tests.rs::order_paged_filters_and_sorting
+
+  - id: i18n
+    readme: "en-US, zh-TW, ja-JP with system-locale detection"
+    status: wired
+    wired: [arcana_infra::LocalizationServiceImpl, arcana_infra::locale]
+    tests:
+      - arcana-ui/tests/ui_flows.rs::switch_language_live
+      - arcana-infra/tests/localization_service_tests.rs::available_cultures_should_contain_en_us
+
+  - id: themes
+    readme: "Light / dark"
+    status: wired
+    wired: [arcana_ui::theme::apply]
+    tests:
+      - arcana-ui/tests/ui_flows.rs::switch_theme_and_accent
+
+  - id: installers
+    readme: "Windows (.msi), macOS (.dmg), Linux (.deb, .AppImage)"
+    status: wired
+    wired: [scripts/package.sh, .github/workflows/package.yml]
+    tests: []
+    note: Verified by the release workflow building each installer, not by cargo tests.

@@ -308,6 +308,44 @@ async fn seed_orders(
     Ok(())
 }
 
+/// Insert `count` minimal orders for `customer_id` in one transaction (load tests, large-list
+/// checks). Order `n` (1-based) is `BULK{n:06}`, dated `2026-01-01` + `n` minutes, status
+/// `Confirmed` when `n` is a multiple of `confirmed_every`, otherwise `Draft`.
+///
+/// # Errors
+/// Any storage failure.
+pub async fn seed_bulk_orders(
+    services: &ArcanaServices,
+    customer: &Customer,
+    count: u32,
+    confirmed_every: u32,
+) -> AppResult<()> {
+    use arcana_core::UnitOfWork as _;
+    use arcana_core::UnitOfWorkFactory as _;
+    let start = chrono::NaiveDate::from_ymd_opt(2026, 1, 1)
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
+        .unwrap_or_default();
+    let orders: Vec<Order> = (1..=count)
+        .map(|n| Order {
+            order_number: format!("BULK{n:06}"),
+            order_date: start + Duration::minutes(i64::from(n)),
+            customer_id: customer.base.id,
+            customer_name: customer.name.clone(),
+            status: if confirmed_every > 0 && n % confirmed_every == 0 {
+                OrderStatus::Confirmed
+            } else {
+                OrderStatus::Draft
+            },
+            total_amount: Decimal::from(n),
+            ..Order::default()
+        })
+        .collect();
+    let factory = arcana_data::SqliteUnitOfWorkFactory::new(services.db.clone());
+    let mut uow = factory.create_with_transaction().await?;
+    uow.repository::<Order>().add_range(orders).await?;
+    uow.commit().await.map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

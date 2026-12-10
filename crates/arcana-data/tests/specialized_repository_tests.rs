@@ -373,10 +373,21 @@ async fn order_paged_filters_and_sorting() {
         customer_id: Some(cid),
         from_date: Some(today() - Duration::days(3)),
         to_date: Some(today()),
+        search: None,
     };
     let page = repo.get_paged_with_filters(&req, &f).await.unwrap();
     assert_eq!(page.total_count, 1);
     assert_eq!(page.items[0].order_number, "A");
+    let by_text = OrderFilter {
+        search: Some("d".into()),
+        ..OrderFilter::default()
+    };
+    let page = repo.get_paged_with_filters(&req, &by_text).await.unwrap();
+    assert_eq!(
+        page.total_count, 1,
+        "search matches the order number case-insensitively"
+    );
+    assert_eq!(page.items[0].order_number, "D");
 
     let mut sorted = PageRequest::new(2, 2);
     sorted.sort_by = Some("OrderNumber".into());

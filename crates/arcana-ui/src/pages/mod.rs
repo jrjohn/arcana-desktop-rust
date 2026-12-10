@@ -4,7 +4,6 @@
 pub mod customer;
 pub mod entity_form;
 pub mod entity_list;
-pub mod flowchart;
 pub mod home;
 pub mod order_detail;
 pub mod order_list;
@@ -18,6 +17,7 @@ use arcana_domain::{Customer, Product};
 use crate::commands::CommandId;
 use crate::effect::{DataKind, Effect};
 use crate::nav::Route;
+use crate::plugin_document::{DocMsg, DocTask, PluginDocument, PluginDocuments};
 use crate::services::UiServices;
 use customer::{CustomerForm, CustomerList};
 use product::{ProductForm, ProductList};
@@ -34,7 +34,22 @@ pub enum Page {
     CustomerDetail(entity_form::ViewModel<CustomerForm>),
     Settings(settings::ViewModel),
     PluginManager(plugin_manager::ViewModel),
-    FlowChart(Box<flowchart::ViewModel>),
+    /// A plugin-contributed document ([`crate::plugin_document`]).
+    PluginDocument(PluginDoc),
+}
+
+/// An open plugin document plus the route id it was opened for.
+pub struct PluginDoc {
+    pub route_id: String,
+    pub doc: Box<dyn PluginDocument>,
+}
+
+impl std::fmt::Debug for PluginDoc {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PluginDoc")
+            .field("route_id", &self.route_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// An input addressed to a page.
@@ -49,7 +64,7 @@ pub enum PageMsg {
     CustomerDetail(entity_form::Input<Customer>),
     Settings(settings::Input),
     PluginManager(plugin_manager::Input),
-    FlowChart(flowchart::Input),
+    PluginDocument(DocMsg),
 }
 
 /// An async task requested by a page.
@@ -64,7 +79,7 @@ pub enum PageTask {
     CustomerDetail(entity_form::Task<Customer>),
     Settings(settings::Task),
     PluginManager(plugin_manager::Task),
-    FlowChart(flowchart::Task),
+    PluginDocument(DocTask),
 }
 
 fn lift<T>(fx: Vec<Effect<T>>, f: impl Fn(T) -> PageTask) -> Vec<Effect<PageTask>> {
@@ -74,7 +89,11 @@ fn lift<T>(fx: Vec<Effect<T>>, f: impl Fn(T) -> PageTask) -> Vec<Effect<PageTask
 impl Page {
     /// Create the page for `route` with its initial effects.
     #[must_use]
-    pub fn open(route: &Route, settings: &settings::Snapshot) -> (Self, Vec<Effect<PageTask>>) {
+    pub fn open(
+        route: &Route,
+        settings: &settings::Snapshot,
+        documents: &PluginDocuments,
+    ) -> (Self, Vec<Effect<PageTask>>) {
         match route {
             Route::Home => {
                 let (vm, fx) = home::ViewModel::new();
@@ -112,10 +131,20 @@ impl Page {
                 let (vm, fx) = plugin_manager::ViewModel::new();
                 (Self::PluginManager(vm), lift(fx, PageTask::PluginManager))
             }
-            Route::FlowChart { mode } => {
-                let (vm, fx) = flowchart::ViewModel::new(mode);
-                (Self::FlowChart(Box::new(vm)), lift(fx, PageTask::FlowChart))
-            }
+            Route::PluginDocument { route_id, arg } => match documents.find(route_id) {
+                Some(factory) => {
+                    let (doc, fx) = factory.open(arg.as_deref());
+                    (
+                        Self::PluginDocument(PluginDoc {
+                            route_id: route_id.clone(),
+                            doc,
+                        }),
+                        lift(fx, PageTask::PluginDocument),
+                    )
+                }
+                // The contributing plugin is not linked in: fall back to home.
+                None => Self::open(&Route::Home, settings, documents),
+            },
         }
     }
 
@@ -135,8 +164,9 @@ impl Page {
             Self::CustomerDetail(vm) => Route::CustomerDetail { id: vm.state.id },
             Self::Settings(_) => Route::Settings,
             Self::PluginManager(_) => Route::PluginManager,
-            Self::FlowChart(_) => Route::FlowChart {
-                mode: crate::nav::FlowMode::New,
+            Self::PluginDocument(d) => Route::PluginDocument {
+                route_id: d.route_id.clone(),
+                arg: None,
             },
         }
     }
@@ -165,7 +195,9 @@ impl Page {
             (Self::PluginManager(vm), PageMsg::PluginManager(i)) => {
                 lift(vm.on(i), PageTask::PluginManager)
             }
-            (Self::FlowChart(vm), PageMsg::FlowChart(i)) => lift(vm.on(i), PageTask::FlowChart),
+            (Self::PluginDocument(d), PageMsg::PluginDocument(m)) => {
+                lift(d.doc.on(m), PageTask::PluginDocument)
+            }
             _ => vec![],
         }
     }
@@ -177,7 +209,7 @@ impl Page {
             Self::OrderDetail(vm) => vm.state.is_dirty,
             Self::ProductDetail(vm) => vm.state.is_dirty,
             Self::CustomerDetail(vm) => vm.state.is_dirty,
-            Self::FlowChart(vm) => vm.editor.state.modified,
+            Self::PluginDocument(d) => d.doc.is_dirty(),
             _ => false,
         }
     }
@@ -275,6 +307,9 @@ pub async fn run_task(task: PageTask, svc: UiServices) -> PageMsg {
         PageTask::CustomerDetail(t) => PageMsg::CustomerDetail(customer::run_form(t, svc).await),
         PageTask::Settings(t) => PageMsg::Settings(settings::run(t, svc).await),
         PageTask::PluginManager(t) => PageMsg::PluginManager(plugin_manager::run(t, svc).await),
-        PageTask::FlowChart(t) => PageMsg::FlowChart(flowchart::run(t, svc).await),
+        PageTask::PluginDocument(t) => match t.run().await {
+            Some(m) => PageMsg::PluginDocument(m),
+            None => PageMsg::Home(home::Input::Load),
+        },
     }
 }

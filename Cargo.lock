@@ -232,10 +232,12 @@ name = "arcana-app"
 version = "0.1.0"
 dependencies = [
  "arcana-infra",
+ "arcana-plugin-flowchart",
  "arcana-ui",
  "eframe",
  "egui",
  "egui_kittest",
+ "rfd",
  "tempfile",
  "tokio",
  "tracing",
@@ -309,6 +311,7 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -384,6 +387,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 
@@ -395,7 +399,6 @@ dependencies = [
  "arcana-domain",
  "arcana-infra",
  "arcana-plugin-api",
- "arcana-plugin-flowchart",
  "arcana-plugin-host",
  "chrono",
  "egui",

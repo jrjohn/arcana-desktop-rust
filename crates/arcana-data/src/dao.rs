@@ -33,6 +33,9 @@ pub trait CustomerDao: Send + Sync {
     async fn find_by_code(&self, code: &str) -> AppResult<Option<Customer>>;
     async fn search(&self, search_term: &str, max_results: u32) -> AppResult<Vec<Customer>>;
     async fn code_exists(&self, code: &str, exclude_id: Option<i32>) -> AppResult<bool>;
+    /// The customer with this sync id, soft-deleted rows included (replication needs to see
+    /// them so a remote edit never re-creates a deleted row as a duplicate).
+    async fn find_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Customer>>;
 }
 
 /// C# `CustomerDaoImpl`.
@@ -76,6 +79,11 @@ impl CustomerDao for CustomerDaoImpl {
 
     async fn code_exists(&self, code: &str, exclude_id: Option<i32>) -> AppResult<bool> {
         code_exists::<Customer>(&self.db, code, exclude_id).await
+    }
+
+    async fn find_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Customer>> {
+        let sql = format!("{} WHERE \"SyncId\" = ? LIMIT 1", Customer::select_sql());
+        fetch_one(&self.db, &sql, vec![SqlValue::Text(sync_id.to_owned())]).await
     }
 }
 
@@ -167,14 +175,9 @@ impl ProductDao for ProductDaoImpl {
     }
 }
 
-/// Filters for [`OrderDao::find_paged_with_filters`] (the optional C# parameters).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct OrderFilter {
-    pub status: Option<OrderStatus>,
-    pub customer_id: Option<i32>,
-    pub from_date: Option<Timestamp>,
-    pub to_date: Option<Timestamp>,
-}
+/// Filters for [`OrderDao::find_paged_with_filters`]; defined in the domain so services can
+/// take it without seeing the data layer.
+pub use arcana_domain::services::OrderFilter;
 
 /// C# `OrderDao`.
 #[async_trait]
@@ -313,8 +316,22 @@ impl OrderDao for OrderDaoImpl {
             cond.push_str(" AND \"OrderDate\" <= ?");
             params.push(t.to_sql());
         }
-        let order = order_by::<Order>(request)?
-            .unwrap_or_else(|| " ORDER BY \"OrderDate\" DESC".to_owned());
+        if let Some(q) = filter.search.as_deref().filter(|q| !q.trim().is_empty()) {
+            cond.push_str(
+                " AND (instr(lower(\"OrderNumber\"), ?) > 0 OR instr(lower(\"CustomerName\"), ?) > 0)",
+            );
+            let term = SqlValue::Text(search_term(q));
+            params.extend([term.clone(), term]);
+        }
+        // Amounts are stored as decimal TEXT: sort them as numbers, not strings. Ties fall
+        // back to the id so paging is stable.
+        let order = order_by::<Order>(request)?.map_or_else(
+            || " ORDER BY \"OrderDate\" DESC, \"Id\"".to_owned(),
+            |o| {
+                let o = o.replace("\"TotalAmount\"", "CAST(\"TotalAmount\" AS REAL)");
+                format!("{o}, \"Id\"")
+            },
+        );
         let count_sql = format!(
             "SELECT COUNT(*) FROM \"Orders\" WHERE {} AND {cond}",
             Order::filter_sql()
