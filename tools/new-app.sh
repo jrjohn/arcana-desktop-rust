@@ -37,7 +37,7 @@ cd "$DEST"
 #  3. CI identities: Sonar key/name (desktop-rust-app), CI image tags arcana-desktop-rust-ci/-gui,
 #     per-build container names desktop-ci-/desktop-gui-/arcana-arch-qube-desktop- — two
 #     products on one Jenkins host must not share them. (There is no APP_NAME variable in this
-#     Jenkinsfile.) The lock name ci-rust-build is NOT renamed: it is the host-wide memory guard
+#     Jenkinsfile.) The lock name ci-heavy-build is NOT renamed: it is the host-wide memory guard
 #     shared by every Rust repo on bluesea.
 # Not renamed on purpose: the ARCANA_* dev env switches (ARCANA_SMOKE_SCREENSHOT…, read by
 # scripts/gui-smoke.sh), C# lineage in doc comments, and arcana.boo (the registry / arch-qube
