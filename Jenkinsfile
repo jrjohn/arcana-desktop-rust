@@ -1,13 +1,13 @@
 // arcana-desktop-rust CI: the three desktop platforms in parallel; the build fails if any fails.
 //  * Linux  (bluesea, Docker): `bash scripts/ci-check.sh` in Dockerfile.ci --target ci, then a GUI
 //    smoke test (real app under Xvfb + headless Weston, Dockerfile.ci --target gui), then Sonar.
-//    Only this branch takes lock('ci-rust-build'): it shares bluesea's memory with the other
+//    Only this branch takes lock('ci-heavy-build'): it shares bluesea's memory with the other
 //    Rust repos (2026-09-24 overnight hang). The Windows / Mac agents are separate machines.
 //  * Windows (label `windows`, office MSI laptop): scripts/ci-windows.ps1 — cargo test + release.
 //  * macOS  (label `macos`, Mac mini): scripts/ci-native.sh — cargo test + release.
 // Both native scripts install rustup for the build user if cargo is missing (idempotent).
 // Timeouts: there is deliberately NO pipeline-level timeout. It counted from build start, so time
-// spent waiting for lock('ci-rust-build') (shared with arcana-cloud-rust and other Rust builds)
+// spent waiting for lock('ci-heavy-build') (shared with arcana-cloud-rust and other Rust builds)
 // burned the budget: 120 min ABORTED twice on 2026-10-30, and 240 min still ABORTED PR-53/54/55 on
 // 2026-11-25 before the Linux branch ran a single step. Each branch now has its own timeout, and
 // on Linux `lock` comes BEFORE `timeout` — stage options nest in declaration order, so the clock
@@ -24,7 +24,7 @@ pipeline {
                     agent { label 'built-in' }
                     // lock BEFORE timeout: lock-wait must not count toward the 150 min.
                     options {
-                        lock('ci-rust-build')
+                        lock('ci-heavy-build')
                         timeout(time: 150, unit: 'MINUTES')
                     }
                     environment {
