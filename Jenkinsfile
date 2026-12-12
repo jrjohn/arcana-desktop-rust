@@ -16,6 +16,9 @@ pipeline {
     agent none
     options {
         buildDiscarder(logRotator(numToKeepStr: '20'))
+        // PR builds: a newer push aborts the older build (frees executors + locks; Renovate PR-75 stacked #4-#8 2026-12-09).
+        // main / release branches: abortPrevious=false -> queue, never cut a release/sign/push midway.
+        disableConcurrentBuilds(abortPrevious: env.CHANGE_ID != null)
     }
     stages {
         stage('Platforms') {
