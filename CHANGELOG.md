@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.4...v0.5.0) (2026-12-12)
+
+
+### Features
+
+* 接上 CRDT 同步、訂單篩選改走 SQL、UI 不再連結外掛 crate、README 逐條對帳 ([#76](https://github.com/jrjohn/arcana-desktop-rust/issues/76)) ([7b3e22c](https://github.com/jrjohn/arcana-desktop-rust/commit/7b3e22ccd9da9806a7402e20d98f6002a2034463))
+
+
+### Bug Fixes
+
+* **deps:** update dependency jrjohn/arcana-arch-qube to v0.7.0 ([#79](https://github.com/jrjohn/arcana-desktop-rust/issues/79)) ([6fe5d42](https://github.com/jrjohn/arcana-desktop-rust/commit/6fe5d42d6bcd96fbb95ff34007d3a3b85781ef03))
+* **deps:** update rust crate serde to v1.0.230 ([#75](https://github.com/jrjohn/arcana-desktop-rust/issues/75)) ([b545295](https://github.com/jrjohn/arcana-desktop-rust/commit/b54529560d7ff575892e5dabca9d66388d4a68cf))
+
 ## [0.4.4](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.3...v0.4.4) (2026-12-07)
 
 
