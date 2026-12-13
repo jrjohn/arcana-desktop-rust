@@ -138,7 +138,7 @@ pub async fn bootstrap_with(
 ///
 /// # Errors
 /// See [`bootstrap_with`] and [`sync_setup`].
-pub async fn bootstrap(paths: &AppPaths) -> AppResult<ArcanaServices> {
+pub async fn bootstrap_from_env(paths: &AppPaths) -> AppResult<ArcanaServices> {
     let setup = sync_setup(
         &paths.data_dir,
         std::env::var_os(SYNC_DIR_ENV).map(PathBuf::from),
@@ -185,7 +185,7 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let svc = rt.block_on(bootstrap(&paths)).unwrap();
+        let svc = rt.block_on(bootstrap_from_env(&paths)).unwrap();
         let page = rt
             .block_on(
                 svc.orders
@@ -194,7 +194,7 @@ mod tests {
             .unwrap();
         assert_eq!(page.total_count, 10);
         drop(svc);
-        let again = rt.block_on(bootstrap(&paths)).unwrap();
+        let again = rt.block_on(bootstrap_from_env(&paths)).unwrap();
         let page = rt
             .block_on(
                 again
