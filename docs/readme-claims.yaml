@@ -28,7 +28,9 @@ claims:
       - arcana_sync::CrdtDocument
       - arcana_sync::QueueSyncService
       - arcana_sync::FileSyncTransport
-      - arcana_app::bootstrap::sync_setup   # ARCANA_SYNC_DIR
+      # main.rs calls bootstrap_from_env, which reads ARCANA_SYNC_DIR via sync_setup
+      - symbol: arcana_app::bootstrap::bootstrap_from_env
+        from: crates/arcana-app/src/main.rs
       - arcana_ui::shell_vm::sync_status   # status bar
     tests:
       - arcana-infra/tests/crdt_sync_tests.rs::offline_concurrent_edits_converge
@@ -75,7 +77,7 @@ claims:
       - arcana-ui/src/effect.rs::map_preserves_every_variant
 
   - id: builtin-plugins
-    readme: "Built-in (FlowChart editor)"
+    readme: "Built-in (FlowChart editor"
     status: wired
     wired: [arcana_plugin_flowchart::plugin::FlowChartPlugin, arcana_app::plugins::flowchart::FlowChartDocuments, arcana_app::plugins::flowchart::FlowChartDocumentView]
     tests:
@@ -103,7 +105,7 @@ claims:
       - arcana-ui/tests/ui_flows.rs::plugin_manager_lists_built_ins_and_menus_work
 
   - id: sync-vector-clock-lww
-    readme: "Vector clocks, LWW"
+    readme: "vector clocks + per-field LWW"
     status: wired
     wired: [arcana_sync::VectorClock, arcana_sync::LwwMap, arcana_sync::CrdtDocument]
     tests:
@@ -111,12 +113,12 @@ claims:
       - arcana-infra/tests/crdt_sync_tests.rs::offline_concurrent_edits_converge
 
   - id: sync-mv-register-and-strategies
-    readme: "MV registers, 5 conflict-resolution strategies"
+    readme: "MV registers and the 5 conflict-resolution strategies"
     status: experimental
     wired: []
     tests:
       - arcana-sync/tests/conflict_resolver_tests.rs::resolve_local_happened_after_should_return_local
-      - arcana-sync/tests/crdt_properties.rs
+      - crates/arcana-sync/tests/crdt_properties.rs
     note: >-
       Library + tests only. The app's replication resolves every conflict with field-level
       LWW; MvRegister and the ConflictResolver strategies are not used by any app path.
@@ -167,8 +169,10 @@ claims:
       - arcana-ui/tests/ui_flows.rs::switch_theme_and_accent
 
   - id: installers
-    readme: "Windows (.msi), macOS (.dmg), Linux (.deb, .AppImage)"
-    status: wired
+    readme: "not covered by any test; the release workflow attaches"
+    status: experimental
     wired: [scripts/package.sh, .github/workflows/package.yml]
     tests: []
-    note: Verified by the release workflow building each installer, not by cargo tests.
+    note: >-
+      No test covers the installers. The release workflow builds and attaches .msi/.deb/.AppImage;
+      its macOS job has never completed, so no release carries a .dmg (Mac mini CI builds one).

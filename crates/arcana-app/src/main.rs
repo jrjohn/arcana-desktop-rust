@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let services = runtime.block_on(bootstrap::bootstrap(&paths))?;
+    let services = runtime.block_on(bootstrap::bootstrap_from_env(&paths))?;
     let network = bootstrap::network_monitor();
     let ui_services = UiServices::from_arcana(
         &services,
