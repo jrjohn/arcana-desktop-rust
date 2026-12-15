@@ -341,7 +341,7 @@ flowchart LR
 | **Data** | SQLite via sqlx with migrations; repositories + unit of work; order list filters, sorts and pages in SQL (exact past 10,000 orders) |
 | **i18n** | en-US, zh-TW, ja-JP with system-locale detection; per-OS CJK font fallback |
 | **Themes** | Light / dark |
-| **Platforms** | Windows (.msi), macOS (.dmg), Linux (.deb, .AppImage) — built by the release workflow, not covered by `cargo test` |
+| **Platforms** | Runs on Windows, macOS and Linux (`cargo test` in CI on all three). Installers: **Experimental** — not covered by any test; the release workflow attaches Windows (.msi) and Linux (.deb, .AppImage); a macOS .dmg is built by the Mac mini CI but has never been attached to a release |
 
 ## Project Structure
 
@@ -398,12 +398,13 @@ File dialogs use the XDG desktop portal on Linux (`xdg-desktop-portal` + a backe
 
 ## Install (release artifacts)
 
-Each GitHub Release (cut by release-please) carries installers built by
-`.github/workflows/package.yml` / `scripts/package.sh`:
+Each GitHub Release (cut by release-please) carries the Windows and Linux installers built by
+`.github/workflows/package.yml` / `scripts/package.sh`. The macOS job of that workflow has never
+completed, so releases carry no .dmg; build one with `scripts/package.sh macos`:
 
 - **Windows** `arcana-desktop-<v>-x86_64.msi` (cargo-wix / WiX v3) — double-click; unsigned, so
   SmartScreen asks once ("More info → Run anyway").
-- **macOS** `Arcana-<v>-arm64.dmg` — drag Arcana.app to Applications. Ad-hoc signed only: first
+- **macOS** `Arcana-<v>-arm64.dmg` (local build only, see above) — drag Arcana.app to Applications. Ad-hoc signed only: first
   launch via right-click → Open (or `xattr -dr com.apple.quarantine /Applications/Arcana.app`).
 - **Linux** `arcana-desktop_<v>_amd64.deb` (`sudo apt install ./arcana-desktop_*.deb`) or
   `Arcana-<v>-x86_64.AppImage` (`chmod +x` and run; needs `libfuse2`).
@@ -508,7 +509,7 @@ measurement behind it, and the overall is the plain average.
 | **Security** | 8.5/10 | PBKDF2-SHA256 100k iterations with versioned hashes, authorization + permission manager; no at-rest DB encryption |
 | **Testing** | 9.0/10 | 1,290 tests; 88.2% line coverage (measured 2026-10-16); `arcana-app` 52.8%, GUI covered by kittest flows + Linux GUI smoke |
 | **Code Quality** | 9.5/10 | Sonar A/A/A, 0 bugs, 0 vulnerabilities, 0.9% duplication; clippy pedantic `-D warnings` |
-| **Cross-Platform** | 9.0/10 | Windows / macOS / Linux all green in one pipeline; .msi / .dmg / .deb / .AppImage |
+| **Cross-Platform** | 9.0/10 | Windows / macOS / Linux all green in one pipeline; releases carry .msi / .deb / .AppImage (no .dmg yet) |
 | **Distribution** | 6.5/10 | Installers are unsigned (no Authenticode, no Developer ID / notarization) |
 | **Documentation** | 7.5/10 | Porting plan, this README, module docs; no separate plugin-development guide yet |
 
