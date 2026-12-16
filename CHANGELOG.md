@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.4...v0.5.0) (2026-12-16)
+
+
+### Features
+
+* 接上 CRDT 同步、訂單篩選改走 SQL、UI 不再連結外掛 crate、README 逐條對帳 ([#76](https://github.com/jrjohn/arcana-desktop-rust/issues/76)) ([7b3e22c](https://github.com/jrjohn/arcana-desktop-rust/commit/7b3e22ccd9da9806a7402e20d98f6002a2034463))
+
+
+### Bug Fixes
+
+* **deps:** update dependency jrjohn/arcana-arch-qube to v0.7.0 ([#79](https://github.com/jrjohn/arcana-desktop-rust/issues/79)) ([6fe5d42](https://github.com/jrjohn/arcana-desktop-rust/commit/6fe5d42d6bcd96fbb95ff34007d3a3b85781ef03))
+* **deps:** update rust crate chrono to v0.4.46 ([#82](https://github.com/jrjohn/arcana-desktop-rust/issues/82)) ([325008a](https://github.com/jrjohn/arcana-desktop-rust/commit/325008a993731ffda6d1d71e1d453767a9cc1e24))
+* **deps:** update rust crate serde to v1.0.230 ([#75](https://github.com/jrjohn/arcana-desktop-rust/issues/75)) ([b545295](https://github.com/jrjohn/arcana-desktop-rust/commit/b54529560d7ff575892e5dabca9d66388d4a68cf))
+* **deps:** update rust crate tokio to v1.54.2 ([#85](https://github.com/jrjohn/arcana-desktop-rust/issues/85)) ([ddffded](https://github.com/jrjohn/arcana-desktop-rust/commit/ddffded6b872477a26c6dcb9eaec1ddd4b3229a5))
+* **deps:** update tokio-tracing monorepo ([#86](https://github.com/jrjohn/arcana-desktop-rust/issues/86)) ([01eb14d](https://github.com/jrjohn/arcana-desktop-rust/commit/01eb14dfa79b719c1087f13d4737aa89d4a71a6c))
+* **readme-claims:** 對帳檔與 README 對齊,安裝檔改標 Experimental ([#84](https://github.com/jrjohn/arcana-desktop-rust/issues/84)) ([67c3e23](https://github.com/jrjohn/arcana-desktop-rust/commit/67c3e23af3ef55a7514ab39772f785e13505d1fa))
+
 ## [0.4.4](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.4.3...v0.4.4) (2026-12-07)
 
 
