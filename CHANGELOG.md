@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.3](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.2...v0.5.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate wasmtime to v51.0.2 ([#91](https://github.com/jrjohn/arcana-desktop-rust/issues/91)) ([823fbfa](https://github.com/jrjohn/arcana-desktop-rust/commit/823fbfa4b208eeeaef774bdc2431fbb5093996df))
+
 ## [0.5.2](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.1...v0.5.2) (2026-12-17)
 
 
