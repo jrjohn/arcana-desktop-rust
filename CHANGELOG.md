@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.4](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.3...v0.5.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** update dependency jrjohn/arcana-arch-qube to v0.7.6 ([#81](https://github.com/jrjohn/arcana-desktop-rust/issues/81)) ([a1edab8](https://github.com/jrjohn/arcana-desktop-rust/commit/a1edab83f766f9e7744d916f7f23af97d97d9409))
+* **deps:** update dependency jrjohn/arcana-arch-qube to v0.7.7 ([#96](https://github.com/jrjohn/arcana-desktop-rust/issues/96)) ([49e4a56](https://github.com/jrjohn/arcana-desktop-rust/commit/49e4a568b15e61d94ac61137c245660616ac14f1))
+
 ## [0.5.3](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.2...v0.5.3) (2026-12-21)
 
 
