@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.6](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.5...v0.5.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate thiserror to v2.0.24 ([#100](https://github.com/jrjohn/arcana-desktop-rust/issues/100)) ([7301388](https://github.com/jrjohn/arcana-desktop-rust/commit/7301388770c82e36f739ecef10ebf6e6f78bb01e))
+
 ## [0.5.5](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.4...v0.5.5) (2026-12-23)
 
 
