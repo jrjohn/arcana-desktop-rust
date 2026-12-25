@@ -183,10 +183,10 @@ fn format_template_follows_dotnet_rules() {
 #[test]
 fn embedded_resources_match_csharp_strings() {
     let s = LocalizationServiceImpl::default();
-    // C# strings + 3 sync status keys (local-only, offline, pending).
-    assert_eq!(s.core_count("en-US"), 193);
-    assert_eq!(s.core_count("zh-TW"), 193);
-    assert_eq!(s.core_count("ja-JP"), 185);
+    // C# strings + 5 sync status keys (local-only, offline, pending, conflicts, conflict hint).
+    assert_eq!(s.core_count("en-US"), 195);
+    assert_eq!(s.core_count("zh-TW"), 195);
+    assert_eq!(s.core_count("ja-JP"), 187);
     s.set_culture("en-US");
     assert_eq!(s.get("nav.home"), "Home");
     assert_eq!(s.get_with("common.pageFormat", &[&1, &3]), "Page 1 / 3");

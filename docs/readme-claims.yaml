@@ -31,7 +31,7 @@ claims:
       # main.rs calls bootstrap_from_env, which reads ARCANA_SYNC_DIR via sync_setup
       - symbol: arcana_app::bootstrap::bootstrap_from_env
         from: crates/arcana-app/src/main.rs
-      - arcana_ui::shell_vm::sync_status   # status bar
+      - arcana_ui::shell_vm::sync_text   # status bar
     tests:
       - arcana-infra/tests/crdt_sync_tests.rs::offline_concurrent_edits_converge
       - arcana-infra/tests/crdt_sync_tests.rs::writes_queue_while_offline_and_flush_on_reconnect
@@ -119,8 +119,10 @@ claims:
       - arcana_sync::MvRegister          # CrdtDocument keeps the concurrent versions in it
       - arcana_sync::ConflictResolver    # CrdtReplica::integrate picks the shown version
       - arcana_infra::sync::SyncSetup::with_strategy
-      - arcana_app::bootstrap::conflict_strategy   # ARCANA_SYNC_CONFLICTS
-      - arcana_ui::shell_vm::sync_details          # keep-both: status bar tooltip
+      # reads ARCANA_SYNC_CONFLICTS (bootstrap::conflict_strategy)
+      - symbol: arcana_app::bootstrap::bootstrap_from_env
+        from: crates/arcana-app/src/main.rs
+      - arcana_ui::shell_vm::sync_text             # keep-both: status bar tooltip
     tests:
       - arcana-infra/tests/sync_strategy_tests.rs::the_configured_strategy_decides_what_both_replicas_show
       - arcana-infra/tests/sync_strategy_tests.rs::a_custom_resolver_is_used_by_the_app

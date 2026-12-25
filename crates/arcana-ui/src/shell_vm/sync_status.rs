@@ -14,7 +14,7 @@ pub struct SyncStatus {
     /// Local changes not yet delivered (0 hides the count).
     pub pending: u64,
     /// Concurrent edits waiting for the user (0 hides the count).
-    pub conflicts: usize,
+    pub conflicts: u64,
 }
 
 /// The indicator for `sync` (`None` = sync not configured: the app is local-only).
@@ -38,14 +38,40 @@ pub fn sync_status(sync: Option<&dyn SyncService>) -> SyncStatus {
         icon,
         key,
         pending: s.pending_cached(),
-        conflicts: s.open_conflicts().len(),
+        conflicts: s.open_conflicts().len() as u64,
+    }
+}
+
+/// The indicator as shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncText {
+    pub label: String,
+    /// Tooltip; empty when there is nothing to explain.
+    pub details: String,
+}
+
+/// The indicator's label and tooltip, localized with `t`.
+#[must_use]
+pub fn sync_text(sync: Option<&dyn SyncService>, t: impl Fn(&str) -> String) -> SyncText {
+    let status = sync_status(sync);
+    let mut label = format!("{} {}", status.icon, t(status.key));
+    let counts = [
+        ("status.syncPending", status.pending),
+        ("status.syncConflicts", status.conflicts),
+    ];
+    for (key, n) in counts.into_iter().filter(|(_, n)| *n > 0) {
+        label.push_str(" · ");
+        label.push_str(&t(key).replace("{0}", &n.to_string()));
+    }
+    SyncText {
+        label,
+        details: sync_details(sync, &t("status.syncConflictHint")),
     }
 }
 
 /// What the indicator's tooltip says: why the last round failed, then `hint` and each open
 /// conflict with the fields the versions disagree on. Empty when there is nothing to explain.
-#[must_use]
-pub fn sync_details(sync: Option<&dyn SyncService>, hint: &str) -> String {
+fn sync_details(sync: Option<&dyn SyncService>, hint: &str) -> String {
     let Some(s) = sync else {
         return String::new();
     };
