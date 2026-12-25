@@ -4,12 +4,11 @@
 
 A **Local-First, Plugin-Everything** desktop application in Rust + egui — a port of
 [arcana-windows](https://github.com/jrjohn/arcana-windows) with Clean Architecture, MVVM-UDF,
-a plugin system (built-in + sandboxed WASM), and CRDT offline sync (customers, over a pluggable
+a plugin system (built-in + sandboxed WASM), and CRDT offline sync (customers and products, over a pluggable
 transport — shared folder built in, no sync server). Runs on Windows, macOS and Linux.
 
 Every feature claim below is mapped to its code and tests in
-[`docs/readme-claims.yaml`](docs/readme-claims.yaml); anything not wired into the app is marked
-**Experimental** on the same line.
+[`docs/readme-claims.yaml`](docs/readme-claims.yaml).
 
 [![Architecture Rating](.github/badges/architecture-rating-8-5-10-gold-svg-95adf88a.svg)](#architecture-evaluation)
 [![Rust](.github/badges/rust-edition-2024-ce422b-9c01b6a4.svg)](https://www.rust-lang.org/)
@@ -293,41 +292,63 @@ sequenceDiagram
 
 Opt-in: set `ARCANA_SYNC_DIR` to a folder every replica can reach (network share, synced
 folder, USB stick); `ARCANA_SYNC_INTERVAL_SECS` sets the background round (default 30 s).
+`ARCANA_SYNC_CONFLICTS` picks how concurrent edits are resolved (table below).
 Unset, the app is local-only and the status bar says so. Each replica keeps a stable node id in
 `<data dir>/sync/node-id`. With sync on, a fresh replica is not seeded with demo data — it
 receives data from the others.
 
-**What is replicated:** customers (create / update / delete). Orders and products are
-**Experimental / not replicated yet** — orders reference customers by per-replica integer id.
+**What is replicated:** customers and products (create / update / delete). A product carries its
+category's code and name; a replica that does not have the category creates it. Upgrade every
+replica together: versions up to 0.5.6 drop product changes.
+
+**What is not:**
+
+- **Orders** stay on the replica that created them. Each replica numbers its own
+  (`ORD{date}{sequence}`), so two replicas working offline issue the same number for different
+  orders; replicating them needs a numbering rule first.
+- **Records from before sync was turned on** are sent the first time they are edited.
+- **Stock quantity** is an ordinary field: of two concurrent changes one wins, they are not added up.
 
 ```mermaid
 flowchart LR
-    W[CustomerService write] --> D[SyncingCustomerService]
+    W[Customer / Product write] --> D[SyncingCustomerService<br/>SyncingProductService]
     D --> R[CrdtReplica.record_local<br/>changed fields → LWW registers<br/>vector clock ++]
     R --> S[(CrdtState)]
     R --> Q[(SyncQueue)]
     Q --> QS[QueueSyncService round]
     QS -->|push| T[SyncTransport<br/>FileSyncTransport / your impl]
     T -->|pull| QS
-    QS --> A[CrdtReplica.apply<br/>merge = per-field LWW + clock join]
-    A --> P[CustomerProjection<br/>writes Customers table]
+    QS --> A[CrdtReplica.apply<br/>merge = per-field LWW + clock join<br/>concurrent versions → MvRegister]
+    A -->|version picked by ConflictResolver| P[CustomerProjection / ProductProjection<br/>writes the entity table]
     A --> S
-    QS --> UI[Status bar:<br/>synced / syncing / offline / error · N pending]
+    QS --> UI[Status bar:<br/>synced / syncing / offline / error · N pending · conflicts]
 ```
 
-- **Conflict rule:** field-level last-writer-wins. A local write is stamped no earlier than
+- **Concurrent edits:** the competing versions are kept in a multi-value register until a later
+  write replaces them, and the strategy only decides which values are shown. Set the same one on
+  every replica; the stored state converges whatever it is.
+
+  | `ARCANA_SYNC_CONFLICTS` | Result of two concurrent edits |
+  |---|---|
+  | `field-level` (default) | merged field by field, the later write of each field wins |
+  | `last-writer` | the later version wins as a whole |
+  | `first-writer` | the earlier version wins as a whole |
+  | `keep-both` | shows the later one; the status bar counts the conflict and its tooltip lists the differing fields until someone saves the record |
+  | custom rule (code) | `SyncSetup::with_resolver` with `ConflictResolver::configure_custom` |
+
+  A delete wins over a concurrent edit under every strategy.
+- **Write order:** a local write is stamped no earlier than
   anything the replica has seen, so an edit made after receiving a change beats it even with
-  skewed clocks; equal stamps go to the greater node id. Concurrent edits to different fields
-  both survive. The merge is commutative, associative and idempotent, so replicas converge.
+  skewed clocks; equal stamps go to the greater node id. The merge is commutative, associative and idempotent, so replicas converge.
 - **Offline:** when the transport fails (shared folder missing), the round reports `Offline`,
-  writes stay in `SyncQueue`, and the next successful round sends them.
+  writes stay in `SyncQueue` however long that lasts, and the next successful round sends them.
+- **Same code on two replicas:** a received record whose code is taken by another local record is
+  kept, reported as a sync error (reason in the tooltip) and retried every round until one of the
+  two is renamed.
 - **Transport:** `SyncTransport` is two async methods (`push`, `pull`). Built in:
   `FileSyncTransport` (shared folder, per-node JSON-lines logs, local read cursors) and
   `LoopbackHub` (in-memory, tests). There is no sync server; an HTTP/TCP transport only has to
   implement the trait and be passed in `SyncSetup`.
-- **Experimental (library only):** `MvRegister` and the `ConflictResolver` strategies
-  (LastWriterWins / FirstWriterWins / FieldLevelMerge / KeepBoth / Custom) are implemented and
-  property-tested in `arcana-sync` but no app path uses them; the app uses per-field LWW.
 
 ## Key Features
 
@@ -336,12 +357,12 @@ flowchart LR
 | **Clean Architecture** | 12 workspace packages, dependency direction enforced by `cargo xtask layers` in CI |
 | **MVVM UDF** | Input → State → Effect view models; I/O only through effects interpreted by the shell |
 | **Plugins** | Built-in (FlowChart editor, registered by the app — `arcana-ui` links no plugin crate) + sandboxed WASM components; manifest permissions, semver dependencies, activation events, menu/view/command contributions |
-| **Offline sync** | Customers replicate through vector clocks + per-field LWW, pending queue, pluggable transport (shared folder built in), status bar indicator. MV registers and the 5 conflict-resolution strategies: **Experimental** (library + tests, not used by the app) |
+| **Offline sync** | Customers and products replicate through vector clocks + per-field LWW, MV registers and 5 selectable conflict-resolution strategies, pending queue, pluggable transport (shared folder built in), status bar indicator |
 | **Security** | PBKDF2-SHA256 password hashing (100,000 iterations, versioned hash format), authorization service, permission manager |
 | **Data** | SQLite via sqlx with migrations; repositories + unit of work; order list filters, sorts and pages in SQL (exact past 10,000 orders) |
 | **i18n** | en-US, zh-TW, ja-JP with system-locale detection; per-OS CJK font fallback |
 | **Themes** | Light / dark |
-| **Platforms** | Runs on Windows, macOS and Linux (`cargo test` in CI on all three). Installers: **Experimental** — not covered by any test; the release workflow attaches Windows (.msi) and Linux (.deb, .AppImage); a macOS .dmg is built by the Mac mini CI but has never been attached to a release |
+| **Platforms** | Runs on Windows, macOS and Linux (`cargo test` in CI on all three). Installers: every CI build installs the Linux .deb and starts it, starts the .AppImage, and verifies the macOS .dmg (mounted, not launched); the release workflow installs the Windows .msi and removes it again before attaching it |
 
 ## Project Structure
 
@@ -399,8 +420,9 @@ File dialogs use the XDG desktop portal on Linux (`xdg-desktop-portal` + a backe
 ## Install (release artifacts)
 
 Each GitHub Release (cut by release-please) carries the Windows and Linux installers built by
-`.github/workflows/package.yml` / `scripts/package.sh`. The macOS job of that workflow has never
-completed, so releases carry no .dmg; build one with `scripts/package.sh macos`:
+`.github/workflows/package.yml` / `scripts/package.sh`, each installed or verified before the
+upload. No release up to 0.5.6 carries a .dmg (the hosted macOS runner it asked for is not
+available); build one with `scripts/package.sh macos`:
 
 - **Windows** `arcana-desktop-<v>-x86_64.msi` (cargo-wix / WiX v3) — double-click; unsigned, so
   SmartScreen asks once ("More info → Run anyway").
@@ -486,9 +508,9 @@ red fails the build. Last main build (#15): **Linux ✅ Windows ✅ macOS ✅**.
 
 | Platform | Agent | Steps |
 |---|---|---|
-| Linux | bluesea, Docker | `Dockerfile.ci --target ci` = `scripts/ci-check.sh`, then `--target gui` = `scripts/gui-smoke.sh` (real app under Xvfb and headless Weston; screenshot must not be blank), SonarQube, Architecture Qube (`rust` profile, threshold 90, blocking) |
+| Linux | bluesea, Docker | `Dockerfile.ci --target ci` = `scripts/ci-check.sh`, then `--target gui` = `scripts/gui-smoke.sh` (builds the .deb and .AppImage, installs the .deb, starts the installed app under Xvfb and headless Weston and the AppImage under Xvfb; screenshots must not be blank, logs must hold no warning or error), SonarQube, Architecture Qube (`rust-desktop` profile, threshold 90, blocking) |
 | Windows | Windows agent | `scripts/ci-windows.ps1`: `cargo test --workspace` + release build |
-| macOS | Mac mini | `scripts/ci-native.sh`: `cargo test --workspace` + release build + .dmg |
+| macOS | Mac mini | `scripts/ci-native.sh`: `cargo test --workspace` + release build + .dmg, checked by `scripts/check-macos-dmg.sh` |
 
 Both native agents install rustup for the build user first if cargo is missing. GitHub Actions
 (`package.yml`) builds the installers on each release; `release-please.yml` cuts releases.
@@ -505,12 +527,12 @@ measurement behind it, and the overall is the plain average.
 | **Clean Architecture** | 9.5/10 | Two independent gates in CI: crate allow-list (`cargo xtask layers`) and arch-qube `rust-desktop` 100/100 with every file classified; Impl types named only in the composition root |
 | **Plugin System** | 9.0/10 | Built-in + Wasmtime component sandbox, permission-gated imports, semver dependency resolution; plugin-host 391 tests |
 | **MVVM UDF** | 9.0/10 | Input/State/Effect on every page and on the shell (`ShellViewModel`); views only render and emit inputs (arch-qube boundary-logic check passes) |
-| **Sync Engine** | 8.0/10 | Wired into the app for customers (replica, queue, shared-folder transport, status bar) with two-replica convergence / offline tests; orders + products not replicated, MV register and resolver strategies library-only |
+| **Sync Engine** | 8.0/10 | Wired into the app for customers and products (replica, queue, shared-folder transport, 5 conflict strategies, status bar) with two-replica convergence / offline tests; orders not replicated |
 | **Security** | 8.5/10 | PBKDF2-SHA256 100k iterations with versioned hashes, authorization + permission manager; no at-rest DB encryption |
 | **Testing** | 9.0/10 | 1,290 tests; 88.2% line coverage (measured 2026-10-16); `arcana-app` 52.8%, GUI covered by kittest flows + Linux GUI smoke |
 | **Code Quality** | 9.5/10 | Sonar A/A/A, 0 bugs, 0 vulnerabilities, 0.9% duplication; clippy pedantic `-D warnings` |
 | **Cross-Platform** | 9.0/10 | Windows / macOS / Linux all green in one pipeline; releases carry .msi / .deb / .AppImage (no .dmg yet) |
-| **Distribution** | 6.5/10 | Installers are unsigned (no Authenticode, no Developer ID / notarization) |
+| **Distribution** | 6.5/10 | Installers are tested but unsigned (no Authenticode, no Developer ID / notarization) |
 | **Documentation** | 7.5/10 | Porting plan, this README, module docs; no separate plugin-development guide yet |
 
 ### Strengths

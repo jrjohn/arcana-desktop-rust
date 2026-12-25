@@ -43,8 +43,8 @@ claims:
       - arcana-app/src/bootstrap.rs::two_bootstrapped_apps_replicate_through_the_shared_folder
       - arcana-ui/src/shell_vm/tests.rs::status_bar_sync_indicator_follows_the_real_sync_service
     note: >-
-      Replicated entity: customers. Orders and products are local-only (orders reference
-      customers by per-replica integer id). Transport: shared folder (FileSyncTransport) or any
+      Replicated entities: customers and products. Orders are local-only (each replica issues its
+      own order numbers, which collide between replicas). Transport: shared folder (FileSyncTransport) or any
       SyncTransport impl; there is no sync server.
 
   - id: clean-architecture-layers
@@ -113,15 +113,39 @@ claims:
       - arcana-infra/tests/crdt_sync_tests.rs::offline_concurrent_edits_converge
 
   - id: sync-mv-register-and-strategies
-    readme: "MV registers and the 5 conflict-resolution strategies"
-    status: experimental
-    wired: []
+    readme: "MV registers and 5 selectable conflict-resolution strategies"
+    status: wired
+    wired:
+      - arcana_sync::MvRegister          # CrdtDocument keeps the concurrent versions in it
+      - arcana_sync::ConflictResolver    # CrdtReplica::integrate picks the shown version
+      - arcana_infra::sync::SyncSetup::with_strategy
+      - arcana_app::bootstrap::conflict_strategy   # ARCANA_SYNC_CONFLICTS
+      - arcana_ui::shell_vm::sync_details          # keep-both: status bar tooltip
     tests:
-      - arcana-sync/tests/conflict_resolver_tests.rs::resolve_local_happened_after_should_return_local
-      - crates/arcana-sync/tests/crdt_properties.rs
+      - arcana-infra/tests/sync_strategy_tests.rs::the_configured_strategy_decides_what_both_replicas_show
+      - arcana-infra/tests/sync_strategy_tests.rs::a_custom_resolver_is_used_by_the_app
+      - arcana-infra/tests/sync_strategy_tests.rs::kept_conflicts_survive_a_restart_and_close_when_the_user_saves
+      - arcana-sync/tests/conflict_versions_tests.rs::three_replicas_converge_under_every_strategy
+      - arcana-ui/tests/ui_flows.rs::status_bar_lists_a_kept_conflict_until_it_is_saved
+      - arcana-app/src/bootstrap.rs::conflict_strategy_names
     note: >-
-      Library + tests only. The app's replication resolves every conflict with field-level
-      LWW; MvRegister and the ConflictResolver strategies are not used by any app path.
+      The custom strategy is a Rust closure passed in SyncSetup, not a setting. Replicas should
+      use the same strategy: the stored state converges anyway, what is shown would differ.
+
+  - id: sync-products
+    readme: "customers and products (create / update / delete)"
+    status: wired
+    wired: [arcana_infra::sync::SyncingProductService, arcana_infra::sync::ProductProjection]
+    tests:
+      - arcana-infra/tests/sync_strategy_tests.rs::products_replicate_with_their_category
+
+  - id: sync-nothing-lost
+    readme: "retried every round until one of the"
+    status: wired
+    wired: [arcana_sync::CrdtReplica, arcana_data::CrdtStateDaoImpl]
+    tests:
+      - arcana-infra/tests/sync_strategy_tests.rs::the_same_code_on_two_replicas_is_reported_and_kept_until_renamed
+      - arcana-infra/tests/sync_strategy_tests.rs::writes_survive_any_number_of_offline_rounds
 
   - id: sync-pending-queue
     readme: "pending queue"
@@ -169,10 +193,12 @@ claims:
       - arcana-ui/tests/ui_flows.rs::switch_theme_and_accent
 
   - id: installers
-    readme: "not covered by any test; the release workflow attaches"
-    status: experimental
+    readme: "every CI build installs the Linux .deb and starts it"
+    status: wired
     wired: [scripts/package.sh, .github/workflows/package.yml]
-    tests: []
+    tests:
+      - scripts/gui-smoke.sh            # Jenkins, every build: .deb installed + started, .AppImage started
+      - scripts/check-macos-dmg.sh      # Jenkins (Mac mini), every build: .dmg mounted + verified
+      - scripts/check-windows-msi.ps1   # package.yml, releases and packaging PRs: .msi installed + removed
     note: >-
-      No test covers the installers. The release workflow builds and attaches .msi/.deb/.AppImage;
-      its macOS job has never completed, so no release carries a .dmg (Mac mini CI builds one).
+      The .dmg and .msi checks do not launch the app. Installers are unsigned.
