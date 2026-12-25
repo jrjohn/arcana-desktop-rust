@@ -508,7 +508,7 @@ red fails the build. Last main build (#15): **Linux ✅ Windows ✅ macOS ✅**.
 
 | Platform | Agent | Steps |
 |---|---|---|
-| Linux | bluesea, Docker | `Dockerfile.ci --target ci` = `scripts/ci-check.sh`, then `--target gui` = `scripts/gui-smoke.sh` (builds the .deb and .AppImage, installs the .deb, starts the installed app under Xvfb and headless Weston and the AppImage under Xvfb; screenshots must not be blank, logs must hold no warning or error), SonarQube, Architecture Qube (`rust-desktop` profile, threshold 90, blocking) |
+| Linux | bluesea, Docker | `Dockerfile.ci --target ci` = `scripts/ci-check.sh`, then `--target gui` = `scripts/gui-smoke.sh` (builds the .deb and .AppImage, installs the .deb, starts the installed app under Xvfb and headless Weston and the AppImage under Xvfb; screenshots must not be blank, the first-start log must hold no error and no warning other than the window toolkit's about the virtual display), SonarQube, Architecture Qube (`rust-desktop` profile, threshold 90, blocking) |
 | Windows | Windows agent | `scripts/ci-windows.ps1`: `cargo test --workspace` + release build |
 | macOS | Mac mini | `scripts/ci-native.sh`: `cargo test --workspace` + release build + .dmg, checked by `scripts/check-macos-dmg.sh` |
 

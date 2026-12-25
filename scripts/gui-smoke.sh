@@ -19,23 +19,27 @@ export LIBGL_ALWAYS_SOFTWARE=1
 check_log() { # name, home: the first start must log and must not log an error
   local logs; logs=$(find "$2" -path '*/logs/app.*' -type f)
   [ -n "$logs" ] || { echo "$1: no log file"; return 1; }
+  # winit warns about the virtual displays (no XSETTINGS daemon, a 0 mm screen); nothing else may.
   # shellcheck disable=SC2086 # one path per word, all under mktemp
-  if grep -hE ' (ERROR|WARN) ' $logs; then echo "$1: errors in the log above"; return 1; fi
+  if grep -hE ' (ERROR|WARN) ' $logs | grep -v ' WARN winit::platform_impl::linux::'; then echo "$1: errors in the log above"; return 1; fi
 }
 run_app() { # name, binary, then env assignments
   local name=$1 bin=$2; shift 2
   local home; home=$(mktemp -d)
   echo "== $name"
   set +e
-  env HOME="$home" ARCANA_SMOKE_SCREENSHOT="$OUT/$name.ppm" "$@" timeout 180 "$bin"
+  env HOME="$home" ARCANA_SMOKE_SCREENSHOT="$OUT/$name.ppm" "$@" timeout 180 "$bin" 2>"$OUT/$name.stderr"
   local rc=$?
   set -e
+  cat "$OUT/$name.stderr"
   echo "$name exit code: $rc"
   [ "$rc" -eq 0 ] || return "$rc"
   convert "$OUT/$name.ppm" "$OUT/$name.png"
   local colours; colours=$(identify -format '%k' "$OUT/$name.png")
   echo "$name: $(identify -format '%wx%h' "$OUT/$name.png"), $colours colours"
   [ "$colours" -ge 16 ] || { echo "$name: blank frame"; return 1; }
+  # Written before (or outside) the log file: a panic, or an error of a library.
+  if grep -iE "^error|panicked" "$OUT/$name.stderr"; then echo "$name: errors on stderr"; return 1; fi
   check_log "$name" "$home"
 }
 
