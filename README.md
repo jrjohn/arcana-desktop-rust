@@ -16,8 +16,8 @@ Every feature claim below is mapped to its code and tests in
 [![egui](.github/badges/egui-0-36-4b8bbe-a9acb0e7.svg)](https://github.com/emilk/egui)
 [![Wasmtime](.github/badges/wasmtime-51-654ff0.svg)](https://wasmtime.dev/)
 [![Platforms](.github/badges/platforms-windows-macos-linux-informatio-f3db892e.svg)](#ci)
-[![Tests](.github/badges/tests-1290-passing.svg)](#testing)
-[![Coverage](.github/badges/coverage-88-2-brightgreen-svg-6ceeef0a.svg)](#testing)
+[![Tests](.github/badges/tests-1306-passing.svg)](#testing)
+[![Coverage](.github/badges/coverage-88-8-brightgreen.svg)](#testing)
 [![License](.github/badges/license-mit-blue-svg-cd905e0a.svg)](LICENSE)
 
 </div>
@@ -37,8 +37,8 @@ Every feature claim below is mapped to its code and tests in
 <!-- arch-rank END -->
 
 > **About the arch-qube score.** CI scans with the `rust-desktop` profile (arch-qube ≥ 0.5.0, threshold 90):
-> **100/100, 9 rules evaluated, 6 not evaluated** (AI-only or not applicable — excluded from the score, never
-> counted as passes). Every one of the 233 source files is classified into a layer (view, view model, service,
+> **100/100, 9 rules evaluated, 7 not evaluated** (AI-only or not applicable — excluded from the score, never
+> counted as passes). Every one of the 256 source files is classified into a layer (view, view model, service,
 > repository, dao, domain, core, sync, plugin), so the UI rules are actually checked. Earlier CI runs used the
 > backend `rust` profile, which left `arcana-ui` unclassified; the switch surfaced real findings that were
 > fixed in #13–#15 rather than allowed.
@@ -197,18 +197,18 @@ flowchart LR
 | Crate | Rust LOC (src + tests) | May depend on |
 |---|---:|---|
 | `arcana-core` | 1,246 | — |
-| `arcana-domain` | 2,168 | core |
-| `arcana-data` | 3,738 | core, domain |
-| `arcana-sync` | 3,871 | core, data |
-| `arcana-plugin-api` | 3,467 | core |
+| `arcana-domain` | 2,197 | core |
+| `arcana-data` | 4,062 | core, domain |
+| `arcana-sync` | 5,074 | core, data |
+| `arcana-plugin-api` | 3,466 | core |
 | `arcana-plugin-wasm` | 892 | core |
-| `arcana-plugin-host` | 11,212 | core, plugin-api, plugin-wasm |
-| `arcana-infra` | 8,671 | core, domain, data, sync, plugin-api, plugin-host |
-| `arcana-ui` | 11,070 | core, domain, infra, plugin-api, plugin-host |
-| `arcana-app` | 453 | ui, infra, plugin-flowchart |
-| `arcana-plugin-flowchart` (`plugins/flowchart`) | 4,988 | core, plugin-api |
-| `xtask` | 122 | — |
-| **Total (12 workspace packages)** | **51,898** | |
+| `arcana-plugin-host` | 11,216 | core, plugin-api, plugin-wasm |
+| `arcana-infra` | 9,885 | core, domain, data, sync, plugin-api, plugin-host |
+| `arcana-ui` | 12,247 | core, domain, infra, plugin-api, plugin-host |
+| `arcana-app` | 1,351 | ui, infra, plugin-flowchart |
+| `arcana-plugin-flowchart` (`plugins/flowchart`) | 4,984 | core, plugin-api |
+| `xtask` | 193 | — |
+| **Total (12 workspace packages)** | **56,813** | |
 
 Plus `plugins-wasm/example` (73 lines), the sample third-party WASM component, built outside the
 workspace by `scripts/build-wasm-example.sh`.
@@ -439,41 +439,41 @@ needs an Apple Developer account secret in CI); Windows Authenticode signing of 
 
 ## Testing
 
-**1,290 tests, all passing** (1 ignored) — `cargo test --workspace` on macOS, 2026-12-09 (per-crate table and coverage below are from 2026-10-16).
-**Line coverage 88.2%** (regions 86.5%, functions 89.2%) — `cargo llvm-cov --workspace --summary-only`.
+**1,306 tests, all passing** and **line coverage 88.8%** — `cargo llvm-cov --workspace` on macOS, 2026-12-26
+(documentation examples are not counted).
 
 ### Test Summary by Crate
 
 | Crate | Tests | Line coverage |
 |---|---:|---:|
-| `arcana-plugin-host` | 391 | 87.0% |
-| `arcana-infra` | 306 | 95.9% |
-| `arcana-sync` | 138 | 97.6% |
+| `arcana-plugin-host` | 391 | 86.1% |
+| `arcana-infra` | 318 | 94.8% |
+| `arcana-sync` | 152 | 93.3% |
+| `arcana-ui` | 107 | 86.9% |
 | `arcana-domain` | 105 | 100.0% |
-| `arcana-ui` | 96 | 84.1% |
-| `arcana-plugin-api` | 72 | 81.6% |
-| `arcana-plugin-flowchart` | 66 | 89.6% |
-| `arcana-data` | 40 | 99.0% |
-| `arcana-plugin-wasm` | 21 | 88.2% |
+| `arcana-plugin-api` | 72 | 80.8% |
+| `arcana-plugin-flowchart` | 66 | 88.7% |
+| `arcana-data` | 41 | 98.7% |
+| `arcana-plugin-wasm` | 21 | 87.7% |
 | `arcana-core` | 16 | 100.0% |
-| `arcana-app` | 3 | 52.8% |
-| `xtask` | 0 | 0.0% |
-| **Total** | **1,254** | **88.2%** |
+| `arcana-app` | 15 | 69.6% |
+| `xtask` | 2 | 77.3% |
+| **Total** | **1,306** | **88.8%** |
 
 ```mermaid
 xychart-beta
     title "Tests per crate"
-    x-axis [plugin-host, infra, sync, domain, ui, plugin-api, flowchart, data, wasm, core, app]
-    y-axis "Tests" 0 --> 400
-    bar [391, 306, 138, 105, 96, 72, 66, 40, 21, 16, 3]
+    x-axis [plugin-host, infra, sync, ui, domain, plugin-api, flowchart, data, wasm, core, app, xtask]
+    y-axis "Tests" 0 --> 420
+    bar [391, 318, 152, 107, 105, 72, 66, 41, 21, 16, 15, 2]
 ```
 
 ```mermaid
 xychart-beta
     title "Line coverage per crate (%)"
-    x-axis [core, domain, data, sync, infra, flowchart, wasm, plugin-host, ui, plugin-api, app]
+    x-axis [core, domain, data, infra, sync, flowchart, wasm, ui, plugin-host, plugin-api, app]
     y-axis "Line coverage %" 0 --> 100
-    bar [100.0, 100.0, 99.0, 97.6, 95.9, 89.6, 88.2, 87.0, 84.1, 81.6, 52.8]
+    bar [100.0, 100.0, 98.7, 94.8, 93.3, 88.7, 87.7, 86.9, 86.1, 80.8, 69.6]
 ```
 
 ### Running Tests
@@ -529,7 +529,7 @@ measurement behind it, and the overall is the plain average.
 | **MVVM UDF** | 9.0/10 | Input/State/Effect on every page and on the shell (`ShellViewModel`); views only render and emit inputs (arch-qube boundary-logic check passes) |
 | **Sync Engine** | 8.0/10 | Wired into the app for customers and products (replica, queue, shared-folder transport, 5 conflict strategies, status bar) with two-replica convergence / offline tests; orders not replicated |
 | **Security** | 8.5/10 | PBKDF2-SHA256 100k iterations with versioned hashes, authorization + permission manager; no at-rest DB encryption |
-| **Testing** | 9.0/10 | 1,290 tests; 88.2% line coverage (measured 2026-10-16); `arcana-app` 52.8%, GUI covered by kittest flows + Linux GUI smoke |
+| **Testing** | 9.0/10 | 1,306 tests; 88.8% line coverage (measured 2026-12-26); `arcana-app` 69.6%, GUI covered by kittest flows + Linux GUI smoke |
 | **Code Quality** | 9.5/10 | Sonar A/A/A, 0 bugs, 0 vulnerabilities, 0.9% duplication; clippy pedantic `-D warnings` |
 | **Cross-Platform** | 9.0/10 | Windows / macOS / Linux all green in one pipeline; releases carry .msi / .deb / .AppImage (no .dmg yet) |
 | **Distribution** | 6.5/10 | Installers are tested but unsigned (no Authenticode, no Developer ID / notarization) |
