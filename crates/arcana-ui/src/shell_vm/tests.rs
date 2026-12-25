@@ -289,11 +289,11 @@ fn status_bar_sync_indicator_follows_the_real_sync_service() {
             app_settings_path: dir.path().join("settings.json"),
         }))
         .unwrap()
-        .with_sync(SyncSetup {
-            node_id: "ui-node".into(),
-            transport: Arc::new(hub.transport()),
-            interval: Duration::from_secs(3600),
-        });
+        .with_sync(SyncSetup::new(
+            "ui-node",
+            Arc::new(hub.transport()),
+            Duration::from_secs(3600),
+        ));
     let ui = UiServices::from_arcana(
         &svc,
         Arc::new(ProbeNetworkMonitor::new(StaticProbe(true))),

@@ -12,7 +12,7 @@ use arcana_core::{AppError, AppResult, ErrorCode};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::SyncOperationType;
+use crate::{OpenConflict, SyncOperationType};
 
 /// One change travelling between replicas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +38,15 @@ pub trait SyncTransport: Send + Sync {
 #[async_trait]
 pub trait ChangeApplier: Send + Sync {
     async fn apply(&self, change: &SyncChange) -> AppResult<()>;
+    /// Called at the start and the end of every sync round: retry changes that could not be
+    /// applied when they arrived. An error is reported as the round's outcome.
+    async fn settle(&self) -> AppResult<()> {
+        Ok(())
+    }
+    /// Concurrent edits waiting for the user's decision (no I/O).
+    fn open_conflicts(&self) -> Vec<OpenConflict> {
+        Vec::new()
+    }
 }
 
 #[derive(Debug)]

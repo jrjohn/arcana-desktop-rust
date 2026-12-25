@@ -25,11 +25,7 @@ async fn replica(dir: &Path, node: &str, transport: Arc<dyn SyncTransport>) -> A
     ArcanaServices::in_memory(config(dir, node))
         .await
         .unwrap()
-        .with_sync(SyncSetup {
-            node_id: node.to_owned(),
-            transport,
-            interval: Duration::from_secs(3600),
-        })
+        .with_sync(SyncSetup::new(node, transport, Duration::from_secs(3600)))
 }
 
 struct Pair {

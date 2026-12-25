@@ -9,7 +9,7 @@ mod tests;
 
 mod sync_status;
 
-pub use sync_status::{SyncStatus, sync_status};
+pub use sync_status::{SyncStatus, sync_details, sync_status};
 
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};

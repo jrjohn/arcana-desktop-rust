@@ -131,6 +131,14 @@ pub trait Mergeable: Clone + Send + Sync + 'static {
     fn fields() -> Vec<FieldDescriptor<Self>> {
         Vec::new()
     }
+
+    /// Merge two concurrent versions field by field, given when each was written. By default
+    /// follows [`Mergeable::fields`]; override it for a type whose fields are not known
+    /// statically.
+    #[must_use]
+    fn merge_fields(local: &Self, remote: &Self, lt: Timestamp, rt: Timestamp) -> Self {
+        field_level(local, remote, lt, rt)
+    }
 }
 
 /// A detected conflict (C# `SyncConflict<T>`).
@@ -295,7 +303,7 @@ impl ConflictResolver {
                 first_writer_wins(&local, &remote, local_ts, remote_ts)
             }
             ConflictResolutionStrategy::FieldLevelMerge => {
-                field_level(&local, &remote, local_ts, remote_ts)
+                T::merge_fields(&local, &remote, local_ts, remote_ts)
             }
             ConflictResolutionStrategy::Custom => {
                 match self

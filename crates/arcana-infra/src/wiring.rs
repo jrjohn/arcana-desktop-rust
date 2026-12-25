@@ -1,8 +1,8 @@
 //! Hand-built object graph (C# `ServiceCollectionExtensions.AddArcanaServices` minus plugins).
 //!
 //! Sync is opt-in: [`ArcanaServices::with_sync`] adds the CRDT replica + queue sync service
-//! on a [`crate::sync::SyncSetup`] (node id + transport) and routes customer writes through
-//! it. Without it the app is local-only and [`ArcanaServices::sync`] is `None`.
+//! on a [`crate::sync::SyncSetup`] (node id + transport) and routes customer and product
+//! writes through it. Without it the app is local-only and [`ArcanaServices::sync`] is `None`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -138,7 +138,7 @@ impl ArcanaServices {
         Self::new(Db::in_memory().await?, config)
     }
 
-    /// Add CRDT replication: customer writes are recorded and queued, and
+    /// Add CRDT replication: customer and product writes are recorded and queued, and
     /// [`crate::sync::SyncHandle::service`] pushes / pulls them through `setup.transport`.
     #[must_use]
     pub fn with_sync(mut self, setup: crate::sync::SyncSetup) -> Self {

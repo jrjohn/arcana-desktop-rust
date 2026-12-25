@@ -82,9 +82,13 @@ impl CustomerDao for CustomerDaoImpl {
     }
 
     async fn find_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Customer>> {
-        let sql = format!("{} WHERE \"SyncId\" = ? LIMIT 1", Customer::select_sql());
-        fetch_one(&self.db, &sql, vec![SqlValue::Text(sync_id.to_owned())]).await
+        find_by_sync_id_any(&self.db, sync_id).await
     }
+}
+
+async fn find_by_sync_id_any<T: TableEntity>(db: &Db, sync_id: &str) -> AppResult<Option<T>> {
+    let sql = format!("{} WHERE \"SyncId\" = ? LIMIT 1", T::select_sql());
+    fetch_one(db, &sql, vec![SqlValue::Text(sync_id.to_owned())]).await
 }
 
 async fn code_exists<T: TableEntity>(
@@ -114,6 +118,8 @@ pub trait ProductDao: Send + Sync {
     async fn find_by_category(&self, category_id: i32) -> AppResult<Vec<Product>>;
     async fn code_exists(&self, code: &str, exclude_id: Option<i32>) -> AppResult<bool>;
     async fn find_all_categories(&self) -> AppResult<Vec<ProductCategory>>;
+    /// The product with this sync id, soft-deleted rows included (replication).
+    async fn find_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Product>>;
 }
 
 /// C# `ProductDaoImpl`.
@@ -172,6 +178,10 @@ impl ProductDao for ProductDaoImpl {
     async fn find_all_categories(&self) -> AppResult<Vec<ProductCategory>> {
         let sql = select::<ProductCategory>("1 ORDER BY \"SortOrder\", \"Name\"");
         fetch(&self.db, &sql, vec![]).await
+    }
+
+    async fn find_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Product>> {
+        find_by_sync_id_any(&self.db, sync_id).await
     }
 }
 

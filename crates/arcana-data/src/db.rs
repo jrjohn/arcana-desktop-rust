@@ -180,8 +180,8 @@ mod tests {
 
     #[tokio::test]
     /// 13 app tables (M2) + the 3 plugin tables of C# `PluginDbContext` (M5) + `CrdtState`
-    /// (replication).
-    async fn migrations_create_the_seventeen_tables() {
+    /// and `CrdtDeferred` (replication).
+    async fn migrations_create_every_table() {
         let db = Db::in_memory().await.unwrap();
         let mut c = db.lock().await.unwrap();
         let names: Vec<(String,)> = sqlx::query_as(
@@ -196,6 +196,7 @@ mod tests {
             names,
             [
                 "AuditLogs",
+                "CrdtDeferred",
                 "CrdtState",
                 "Customers",
                 "OrderItems",
@@ -214,5 +215,28 @@ mod tests {
                 "Users"
             ]
         );
+    }
+
+    /// Rows older versions gave up on after five offline rounds are sent again.
+    #[tokio::test]
+    async fn conflicts_migration_revives_failed_queue_rows() {
+        let sql = include_str!("../migrations/20261225000000_crdt_conflicts.sql");
+        let revive = &sql[sql.find("UPDATE").unwrap()..];
+        let db = Db::in_memory().await.unwrap();
+        let mut c = db.lock().await.unwrap();
+        for status in [2, 3] {
+            let row = format!(
+                "INSERT INTO \"SyncQueue\" (\"EntityType\", \"EntityId\", \"Operation\", \
+                 \"CreatedAt\", \"RetryCount\", \"Status\") VALUES ('E', 'x', 0, '', 5, {status})"
+            );
+            exec_raw(&mut c, &row).await.unwrap();
+        }
+        exec_raw(&mut c, revive).await.unwrap();
+        let retries: Vec<(i64,)> =
+            sqlx::query_as("SELECT \"RetryCount\" FROM \"SyncQueue\" ORDER BY \"Status\"")
+                .fetch_all(&mut *c)
+                .await
+                .unwrap();
+        assert_eq!(retries, [(5,), (0,)], "only failed rows are reset");
     }
 }

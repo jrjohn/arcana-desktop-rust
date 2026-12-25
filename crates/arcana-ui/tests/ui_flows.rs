@@ -257,3 +257,87 @@ fn plugin_manager_deactivate_and_activate_change_state_and_menus() {
     assert_eq!(state(&h), PluginState::Active);
     assert!(has_menu(&h, "menu.business.order"));
 }
+
+/// "keep-both": the status bar counts the conflict and its tooltip shows both versions; saving
+/// the record in the customer form settles it.
+#[test]
+fn status_bar_lists_a_kept_conflict_until_it_is_saved() {
+    use arcana_infra::sync::{ConflictStrategy, Customer, LoopbackHub, SyncSetup};
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let hub = LoopbackHub::new();
+    let open = |node: &str| {
+        let config = ArcanaConfig {
+            token_key: b"kittest-key-0123456789abcdefghij".to_vec(),
+            token_options: TokenServiceOptions::default(),
+            settings_path: dir.path().join(format!("{node}-prefs.json")),
+            app_settings_path: dir.path().join(format!("{node}-settings.json")),
+        };
+        let setup = SyncSetup::new(node, Arc::new(hub.transport()), Duration::from_secs(3600));
+        rt.block_on(ArcanaServices::in_memory(config))
+            .unwrap()
+            .with_sync(setup.with_strategy(ConflictStrategy::KeepBoth))
+    };
+    let (mine, other) = (open("mine"), open("other"));
+    let round = |s: &ArcanaServices| {
+        rt.block_on(s.sync.as_ref().unwrap().service.sync_now())
+            .unwrap();
+    };
+    let edit = |s: &ArcanaServices, phone: &str| {
+        let mut c = rt.block_on(s.customers.get_customer_by_code("C9")).unwrap();
+        c.phone = Some(phone.into());
+        rt.block_on(s.customers.update_customer(c)).unwrap();
+    };
+    rt.block_on(mine.customers.create_customer(Customer {
+        code: "C9".into(),
+        name: "Nine".into(),
+        ..Customer::default()
+    }))
+    .unwrap();
+    round(&mine);
+    round(&other);
+    edit(&mine, "111");
+    std::thread::sleep(Duration::from_millis(5));
+    edit(&other, "222");
+    round(&other);
+    round(&mine);
+
+    let ui = UiServices::from_arcana(
+        &mine,
+        Arc::new(ProbeNetworkMonitor::new(StaticProbe(true))),
+        dir.path(),
+        arcana_ui::plugin_document::BuiltinPlugins::default(),
+    );
+    ui.app_settings.set_language_code("en-US");
+    let shell = Shell::new(ui, rt.handle().clone());
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .build_ui_state(|ui, shell: &mut Shell| shell.show(ui), shell);
+    settle(&mut h);
+    h.get_by_label_contains("Conflicts: 1").hover();
+    // Tooltips open after a short pointer rest.
+    for _ in 0..60 {
+        h.step();
+    }
+    assert!(
+        h.query_all_by_label_contains("phone: 111 | 222")
+            .next()
+            .is_some()
+    );
+
+    h.get_by_label_contains("Customer Management").click();
+    settle(&mut h);
+    h.get_all_by_label("✏").next().unwrap().click();
+    settle(&mut h);
+    h.get_by_label("💾 Save").click();
+    settle(&mut h);
+    assert!(h.query_all_by_label_contains("Conflicts:").next().is_none());
+    round(&mine);
+    round(&other);
+    let settled = other.sync.as_ref().unwrap();
+    assert_eq!(settled.service.open_conflicts().len(), 0);
+}

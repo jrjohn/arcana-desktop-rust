@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use arcana_infra::network::{ProbeNetworkMonitor, TcpProbe};
 use arcana_infra::security::TokenServiceOptions;
-use arcana_infra::sync::{FileSyncTransport, SyncSetup};
+use arcana_infra::sync::{ConflictStrategy, FileSyncTransport, SyncSetup};
 use arcana_infra::wiring::{ArcanaConfig, ArcanaServices};
 use arcana_infra::{AppError, AppResult, ErrorCode};
 
@@ -54,6 +54,24 @@ pub const SYNC_DIR_ENV: &str = "ARCANA_SYNC_DIR";
 /// Environment: seconds between background sync rounds (default [`DEFAULT_SYNC_INTERVAL`]).
 pub const SYNC_INTERVAL_ENV: &str = "ARCANA_SYNC_INTERVAL_SECS";
 pub const DEFAULT_SYNC_INTERVAL: Duration = Duration::from_secs(30);
+/// Environment: how concurrent edits are resolved (see [`conflict_strategy`]).
+pub const SYNC_CONFLICTS_ENV: &str = "ARCANA_SYNC_CONFLICTS";
+
+/// The strategy named by [`SYNC_CONFLICTS_ENV`]; unset or unknown = field-level merge. A custom
+/// rule is code: pass [`SyncSetup::with_resolver`] instead.
+#[must_use]
+pub fn conflict_strategy(name: Option<&str>) -> ConflictStrategy {
+    match name.map(str::trim) {
+        Some("last-writer") => ConflictStrategy::LastWriterWins,
+        Some("first-writer") => ConflictStrategy::FirstWriterWins,
+        Some("keep-both") => ConflictStrategy::KeepBoth,
+        None | Some("" | "field-level") => ConflictStrategy::FieldLevelMerge,
+        Some(other) => {
+            tracing::warn!("{SYNC_CONFLICTS_ENV}={other} is not known; using field-level");
+            ConflictStrategy::FieldLevelMerge
+        }
+    }
+}
 
 fn io_err(e: &std::io::Error) -> AppError {
     AppError::data(ErrorCode::FileAccessDenied, e.to_string())
@@ -85,6 +103,7 @@ pub fn sync_setup(
     data_dir: &Path,
     sync_dir: Option<PathBuf>,
     interval_secs: Option<&str>,
+    conflicts: Option<&str>,
 ) -> AppResult<Option<SyncSetup>> {
     let Some(shared) = sync_dir.filter(|p| !p.as_os_str().is_empty()) else {
         return Ok(None);
@@ -93,14 +112,9 @@ pub fn sync_setup(
         .and_then(|s| s.trim().parse::<u64>().ok())
         .filter(|s| *s > 0)
         .map_or(DEFAULT_SYNC_INTERVAL, Duration::from_secs);
-    Ok(Some(SyncSetup {
-        node_id: node_id(data_dir)?,
-        transport: Arc::new(FileSyncTransport::new(
-            shared,
-            data_dir.join("sync").join("cursors.json"),
-        )),
-        interval,
-    }))
+    let transport = FileSyncTransport::new(shared, data_dir.join("sync").join("cursors.json"));
+    let setup = SyncSetup::new(node_id(data_dir)?, Arc::new(transport), interval);
+    Ok(Some(setup.with_strategy(conflict_strategy(conflicts))))
 }
 
 /// Open the database, wire services (plus sync when `sync` is set), seed demo data if the
@@ -118,9 +132,13 @@ pub async fn bootstrap_with(
     let mut services = ArcanaServices::open(&paths.database_url(), config(&paths.data_dir)).await?;
     match sync {
         Some(setup) => {
-            tracing::info!("sync on: node {}", setup.node_id);
             services = services.with_sync(setup);
             if let Some(h) = &services.sync {
+                tracing::info!(
+                    "sync on: node {}, conflicts {}",
+                    h.replica.node_id(),
+                    h.replica.strategy()
+                );
                 h.service.start().await?;
             }
         }
@@ -134,7 +152,7 @@ pub async fn bootstrap_with(
 }
 
 /// [`bootstrap_with`] configured from the environment ([`SYNC_DIR_ENV`],
-/// [`SYNC_INTERVAL_ENV`]).
+/// [`SYNC_INTERVAL_ENV`], [`SYNC_CONFLICTS_ENV`]).
 ///
 /// # Errors
 /// See [`bootstrap_with`] and [`sync_setup`].
@@ -143,6 +161,7 @@ pub async fn bootstrap_from_env(paths: &AppPaths) -> AppResult<ArcanaServices> {
         &paths.data_dir,
         std::env::var_os(SYNC_DIR_ENV).map(PathBuf::from),
         std::env::var(SYNC_INTERVAL_ENV).ok().as_deref(),
+        std::env::var(SYNC_CONFLICTS_ENV).ok().as_deref(),
     )?;
     bootstrap_with(paths, setup).await
 }
@@ -210,21 +229,42 @@ mod tests {
     #[test]
     fn sync_setup_from_environment_values() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(sync_setup(dir.path(), None, None).unwrap().is_none());
+        assert!(sync_setup(dir.path(), None, None, None).unwrap().is_none());
         assert!(
-            sync_setup(dir.path(), Some(PathBuf::new()), None)
+            sync_setup(dir.path(), Some(PathBuf::new()), None, None)
                 .unwrap()
                 .is_none()
         );
-        let s = sync_setup(dir.path(), Some(dir.path().join("shared")), Some("5"))
+        let shared = || Some(dir.path().join("shared"));
+        let s = sync_setup(dir.path(), shared(), Some("5"), Some("keep-both"))
             .unwrap()
             .unwrap();
         assert_eq!(s.interval, Duration::from_secs(5));
-        let again = sync_setup(dir.path(), Some(dir.path().join("shared")), Some("x"))
+        let again = sync_setup(dir.path(), shared(), Some("x"), None)
             .unwrap()
             .unwrap();
         assert_eq!(again.node_id, s.node_id, "node id is stable across starts");
         assert_eq!(again.interval, DEFAULT_SYNC_INTERVAL);
+        let strategy = |s: &SyncSetup| {
+            s.resolver
+                .strategy_for::<arcana_infra::sync::EntityVersion>()
+        };
+        assert_eq!(strategy(&s), ConflictStrategy::KeepBoth);
+        assert_eq!(strategy(&again), ConflictStrategy::FieldLevelMerge);
+    }
+
+    #[test]
+    fn conflict_strategy_names() {
+        for (name, expected) in [
+            (None, ConflictStrategy::FieldLevelMerge),
+            (Some("field-level"), ConflictStrategy::FieldLevelMerge),
+            (Some(" last-writer "), ConflictStrategy::LastWriterWins),
+            (Some("first-writer"), ConflictStrategy::FirstWriterWins),
+            (Some("keep-both"), ConflictStrategy::KeepBoth),
+            (Some("typo"), ConflictStrategy::FieldLevelMerge),
+        ] {
+            assert_eq!(conflict_strategy(name), expected, "{name:?}");
+        }
     }
 
     /// The app's own bootstrap path: two app data dirs on one shared folder replicate a
@@ -238,7 +278,8 @@ mod tests {
         let shared = tempfile::tempdir().unwrap();
         let (d1, d2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let open = |d: &Path| {
-            let setup = sync_setup(d, Some(shared.path().to_path_buf()), Some("3600")).unwrap();
+            let setup =
+                sync_setup(d, Some(shared.path().to_path_buf()), Some("3600"), None).unwrap();
             let paths = AppPaths {
                 data_dir: d.to_path_buf(),
             };

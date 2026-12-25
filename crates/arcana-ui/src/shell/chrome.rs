@@ -448,7 +448,19 @@ impl Shell {
                     text.push_str(" · ");
                     text.push_str(&cx.tw("status.syncPending", &[status.pending.to_string()]));
                 }
-                ui.label(text);
+                if status.conflicts > 0 {
+                    text.push_str(" · ");
+                    let n = status.conflicts.to_string();
+                    text.push_str(&cx.tw("status.syncConflicts", &[n]));
+                }
+                let details = crate::shell_vm::sync_details(
+                    self.vm.services().sync.as_deref(),
+                    &cx.t("status.syncConflictHint"),
+                );
+                let label = ui.label(text);
+                if !details.is_empty() {
+                    label.on_hover_text(details);
+                }
                 let online = self.vm.services().network.is_online();
                 let (icon, key) = if online {
                     ("📶", "status.online")

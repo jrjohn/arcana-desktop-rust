@@ -224,6 +224,16 @@ impl ProductRepository for Fake<Product> {
         self.check("get_categories")?;
         Ok(self.categories.lock().unwrap().clone())
     }
+    async fn add_category(&self, category: ProductCategory) -> AppResult<ProductCategory> {
+        self.categories.lock().unwrap().push(category.clone());
+        Ok(category)
+    }
+    async fn get_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Product>> {
+        Ok(self
+            .all()
+            .into_iter()
+            .find(|p| p.base.sync.sync_id.to_string() == sync_id))
+    }
 }
 
 #[async_trait]
