@@ -9,4 +9,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 # The sandbox tests load the example plugin component.
 bash scripts/build-wasm-example.sh
 cargo llvm-cov --workspace --lcov --output-path lcov.info
+# The generator every new feature starts from must keep producing code that compiles.
+bash tools/check-new-feature.sh
 echo "ci-check: OK"
