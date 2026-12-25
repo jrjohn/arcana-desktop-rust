@@ -2,7 +2,8 @@ name: package
 
 # Windows .msi (cargo-wix), macOS .dmg (.app bundle, unsigned), Linux .deb (cargo-deb) +
 # AppImage. Called by release-please.yml with a tag → uploads to that GitHub Release.
-# On pull requests touching packaging it only builds (proves the installers still build).
+# Each installer is installed (.deb, .msi) or mounted and verified (.dmg) before the upload.
+# On pull requests touching packaging it only builds and checks.
 
 on:
   workflow_call:
@@ -14,6 +15,8 @@ on:
     paths:
       - 'packaging/**'
       - 'scripts/package.sh'
+      - 'scripts/install-linuxdeploy.sh'
+      - 'scripts/check-*'
       - '.github/workflows/package.yml'
       - 'crates/arcana-app/Cargo.toml'
       - 'crates/arcana-app/wix/**'
@@ -29,7 +32,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-22.04, target: linux }
-          - { os: macos-14, target: macos }
+          - { os: macos-15, target: macos }
           - { os: windows-2022, target: windows }
     runs-on: ${{ matrix.os }}
     defaults:
@@ -49,6 +52,22 @@ jobs:
         run: |
           V="${{ inputs.tag }}"
           bash scripts/package.sh ${{ matrix.target }} "${V:-0.0.0}"
+      # A broken installer must fail here, before it is attached to a release.
+      - name: Install the .deb
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          test -x /usr/bin/arcana-app
+          ldd /usr/bin/arcana-app | { ! grep 'not found'; }
+      - name: Check the .dmg
+        if: matrix.target == 'macos'
+        run: |
+          V="${{ inputs.tag || '0.0.0' }}"
+          bash scripts/check-macos-dmg.sh dist/*.dmg "${V#v}"
+      - name: Install and uninstall the .msi
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: scripts/check-windows-msi.ps1 -Msi (Get-Item dist/*.msi).FullName
       - uses: actions/upload-artifact@v4
         with:
           name: arcana-${{ matrix.target }}

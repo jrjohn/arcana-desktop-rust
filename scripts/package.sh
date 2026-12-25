@@ -20,8 +20,8 @@ linux)
   command -v cargo-deb >/dev/null || cargo install cargo-deb --locked
   cargo deb -p arcana-app --no-build --deb-version "$version" -o "dist/arcana-desktop_${version}_$(dpkg --print-architecture).deb"
   # AppImage
-  tool="target/linuxdeploy-$arch.AppImage"
-  [ -x "$tool" ] || { curl -fsSL -o "$tool" "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-$arch.AppImage"; chmod +x "$tool"; }
+  tool=${LINUXDEPLOY:-target/linuxdeploy-$arch.AppImage}
+  [ -x "$tool" ] || bash scripts/install-linuxdeploy.sh "$tool"
   rm -rf target/AppDir
   APPIMAGE_EXTRACT_AND_RUN=1 LINUXDEPLOY_OUTPUT_VERSION="$version" OUTPUT="dist/Arcana-$version-$arch.AppImage" \
     "$tool" --appdir target/AppDir \
