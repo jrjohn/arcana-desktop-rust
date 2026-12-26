@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.6...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* conflict strategies, product sync and tested installers (README Experimental items) ([#105](https://github.com/jrjohn/arcana-desktop-rust/issues/105)) ([59b2d9d](https://github.com/jrjohn/arcana-desktop-rust/commit/59b2d9d9b86dcb15d7b23efe7d3f1f509df18e57))
+
+
+### Bug Fixes
+
+* **deps:** update rust to v1.101.0 ([#103](https://github.com/jrjohn/arcana-desktop-rust/issues/103)) ([7c0db03](https://github.com/jrjohn/arcana-desktop-rust/commit/7c0db03ed76ace811c4c6ec4a0e4dddf03b05a85))
+
 ## [0.5.6](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.5...v0.5.6) (2026-12-24)
 
 
