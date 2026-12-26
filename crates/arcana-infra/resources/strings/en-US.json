@@ -11,6 +11,8 @@
   "status.syncLocalOnly": "Local only (sync off)",
   "status.syncOffline": "Sync offline",
   "status.syncPending": "{0} pending",
+  "status.syncConflicts": "Conflicts: {0}",
+  "status.syncConflictHint": "Edited on two replicas. Open the record and save the version you want:",
 
   "nav.home": "Home",
   "nav.orders": "Order Management",

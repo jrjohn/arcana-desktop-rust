@@ -21,5 +21,7 @@ cargo build --release --locked -p arcana-app
 ls -l target/release/arcana-app
 # On macOS also prove the .app/.dmg packaging works (ad-hoc signed; release build reused).
 if [ "$(uname -s)" = Darwin ]; then
-  bash scripts/package.sh macos
+  version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+  bash scripts/package.sh macos "$version"
+  bash scripts/check-macos-dmg.sh dist/*"-$version-$(uname -m).dmg" "$version"
 fi

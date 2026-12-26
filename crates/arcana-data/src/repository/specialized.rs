@@ -85,6 +85,9 @@ pub trait ProductRepository: Repository<Product> {
     async fn get_by_category(&self, category_id: i32) -> AppResult<Vec<Product>>;
     async fn code_exists(&self, code: &str, exclude_id: Option<i32>) -> AppResult<bool>;
     async fn get_categories(&self) -> AppResult<Vec<ProductCategory>>;
+    async fn add_category(&self, category: ProductCategory) -> AppResult<ProductCategory>;
+    /// By sync id, soft-deleted rows included (replication).
+    async fn get_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Product>>;
 }
 
 /// C# `ProductRepositoryImpl`.
@@ -141,6 +144,14 @@ impl ProductRepository for ProductRepositoryImpl {
     }
     async fn get_categories(&self) -> AppResult<Vec<ProductCategory>> {
         self.dao.find_all_categories().await
+    }
+    async fn add_category(&self, category: ProductCategory) -> AppResult<ProductCategory> {
+        SqliteRepository::new(self.base.db().clone())
+            .add(category)
+            .await
+    }
+    async fn get_by_sync_id_any(&self, sync_id: &str) -> AppResult<Option<Product>> {
+        self.dao.find_by_sync_id_any(sync_id).await
     }
 }
 

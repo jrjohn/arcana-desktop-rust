@@ -11,6 +11,8 @@
   "status.syncLocalOnly": "ローカルのみ（同期オフ）",
   "status.syncOffline": "同期オフライン",
   "status.syncPending": "{0} 件保留",
+  "status.syncConflicts": "競合：{0}",
+  "status.syncConflictHint": "複数の端末で編集されました。レコードを開き、残す内容を保存してください：",
 
   "nav.home": "ホーム",
   "nav.orders": "注文管理",

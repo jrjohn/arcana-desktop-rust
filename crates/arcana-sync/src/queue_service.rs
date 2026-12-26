@@ -1,8 +1,9 @@
 //! [`SyncService`] backed by the `SyncQueue` table and a [`SyncTransport`].
 //!
 //! One sync round: push every pending (or failed, under the retry limit) queue row, mark the
-//! rows completed — or failed with the error and a bumped retry count — then pull the other
-//! nodes' changes and hand each to the [`ChangeApplier`].
+//! rows completed — or failed with the error — then pull the other nodes' changes and hand
+//! each to the [`ChangeApplier`]. Being offline is not a failed attempt: only a push the
+//! transport rejected while reachable counts towards the retry limit.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -14,8 +15,8 @@ use async_trait::async_trait;
 use tokio::task::JoinHandle;
 
 use crate::{
-    ChangeApplier, SyncChange, SyncCompleted, SyncCompletedHandler, SyncOperationType, SyncService,
-    SyncState, SyncStateChanged, SyncStateHandler, SyncTransport,
+    ChangeApplier, OpenConflict, SyncChange, SyncCompleted, SyncCompletedHandler,
+    SyncOperationType, SyncService, SyncState, SyncStateChanged, SyncStateHandler, SyncTransport,
 };
 
 /// Tuning for [`QueueSyncService`].
@@ -25,7 +26,8 @@ pub struct SyncOptions {
     pub node_id: String,
     /// Background interval used by [`SyncService::start`].
     pub interval: Duration,
-    /// Rows that failed this many times are no longer retried.
+    /// Rows the transport rejected this many times (being offline does not count) are no longer
+    /// retried.
     pub max_retries: i32,
 }
 
@@ -48,6 +50,7 @@ struct Inner {
     applier: Arc<dyn ChangeApplier>,
     state: Mutex<SyncState>,
     last_sync: Mutex<Option<Timestamp>>,
+    last_error: Mutex<Option<String>>,
     state_handlers: Mutex<Vec<SyncStateHandler>>,
     completed_handlers: Mutex<Vec<SyncCompletedHandler>>,
     task: Mutex<Option<JoinHandle<()>>>,
@@ -88,6 +91,7 @@ impl QueueSyncService {
                 applier,
                 state: Mutex::new(SyncState::Idle),
                 last_sync: Mutex::new(None),
+                last_error: Mutex::new(None),
                 state_handlers: Mutex::new(Vec::new()),
                 completed_handlers: Mutex::new(Vec::new()),
                 task: Mutex::new(None),
@@ -165,6 +169,8 @@ impl QueueSyncService {
     async fn round(&self) -> AppResult<()> {
         let started = Instant::now();
         let node = self.inner.options.node_id.clone();
+        // Also run after the pull, which is where a failure is reported.
+        let _ = self.inner.applier.settle().await;
         let mut items = self.due_items().await?;
         let changes: Vec<SyncChange> = items
             .iter()
@@ -183,7 +189,9 @@ impl QueueSyncService {
             for item in &mut items {
                 if let Err(e) = &outcome {
                     item.status = SyncStatus::Failed;
-                    item.retry_count += 1;
+                    if !is_network(e) {
+                        item.retry_count += 1;
+                    }
                     item.last_error = Some(e.message().to_owned());
                 } else {
                     item.status = SyncStatus::Completed;
@@ -211,6 +219,10 @@ impl QueueSyncService {
                     first_error.get_or_insert(e);
                 }
             }
+        }
+        if let Err(e) = self.inner.applier.settle().await {
+            failed += 1;
+            first_error.get_or_insert(e);
         }
         *lock(&self.inner.last_sync)? = Some(utc_now());
         if let Some(e) = first_error {
@@ -272,6 +284,7 @@ impl SyncService for QueueSyncService {
         let _round = self.inner.round.lock().await;
         self.set_state(SyncState::Syncing, None)?;
         let result = self.round().await;
+        *lock(&self.inner.last_error)? = result.as_ref().err().map(|e| e.message().to_owned());
         if let Ok(n) = self.due_items().await {
             self.inner.pending.store(n.len() as u64, Ordering::Relaxed);
         }
@@ -307,6 +320,14 @@ impl SyncService for QueueSyncService {
 
     fn pending_cached(&self) -> u64 {
         self.inner.pending.load(Ordering::Relaxed)
+    }
+
+    fn last_error(&self) -> Option<String> {
+        lock(&self.inner.last_error).ok().and_then(|e| e.clone())
+    }
+
+    fn open_conflicts(&self) -> Vec<OpenConflict> {
+        self.inner.applier.open_conflicts()
     }
 
     fn on_state_changed(&self, handler: SyncStateHandler) {

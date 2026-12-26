@@ -10,7 +10,7 @@ use arcana_data::SyncOperation;
 use async_trait::async_trait;
 use serde::Serialize;
 
-use crate::SyncableEntity;
+use crate::{OpenConflict, SyncableEntity};
 
 /// Service state (C# `SyncState`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -95,6 +95,14 @@ pub trait SyncService: Send + Sync {
     /// Pending count as of the last queue / sync round, readable without I/O (status bars).
     fn pending_cached(&self) -> u64 {
         0
+    }
+    /// Why the last round failed; `None` after a successful one.
+    fn last_error(&self) -> Option<String> {
+        None
+    }
+    /// Concurrent edits waiting for the user's decision (no I/O).
+    fn open_conflicts(&self) -> Vec<OpenConflict> {
+        Vec::new()
     }
     fn on_state_changed(&self, handler: SyncStateHandler);
     fn on_sync_completed(&self, handler: SyncCompletedHandler);

@@ -442,13 +442,7 @@ impl Shell {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(chrono::Local::now().format("%Y/%m/%d %H:%M:%S").to_string());
-                let status = crate::shell_vm::sync_status(self.vm.services().sync.as_deref());
-                let mut text = format!("{} {}", status.icon, cx.t(status.key));
-                if status.pending > 0 {
-                    text.push_str(" · ");
-                    text.push_str(&cx.tw("status.syncPending", &[status.pending.to_string()]));
-                }
-                ui.label(text);
+                self.sync_indicator(ui, cx);
                 let online = self.vm.services().network.is_online();
                 let (icon, key) = if online {
                     ("📶", "status.online")
@@ -460,6 +454,15 @@ impl Shell {
         });
         if dismiss_font {
             self.font_warning = false;
+        }
+    }
+
+    fn sync_indicator(&self, ui: &mut Ui, cx: &ViewCx<'_>) {
+        let sync = self.vm.services().sync.as_deref();
+        let text = crate::shell_vm::sync_text(sync, |key| cx.t(key));
+        let label = ui.label(text.label);
+        if !text.details.is_empty() {
+            label.on_hover_text(text.details);
         }
     }
 

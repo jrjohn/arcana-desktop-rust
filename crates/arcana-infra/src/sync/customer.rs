@@ -6,15 +6,15 @@ use arcana_core::{AppError, AppResult, ErrorCode, PageRequest, PagedResult};
 use arcana_data::CustomerRepository;
 use arcana_domain::Customer;
 use arcana_domain::services::CustomerService;
-use arcana_sync::{CrdtReplica, EntityProjection, SyncOperationType, SyncService};
+use arcana_sync::{DELETED_FIELD, EntityProjection, SyncOperationType};
 use async_trait::async_trait;
-use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
+
+use super::fields::{set_bool, set_decimal, set_optional, set_text};
+use super::recorder::ChangeRecorder;
 
 /// `SyncChange::entity_type` of customers.
 pub const CUSTOMER_ENTITY: &str = "Customer";
-
-const DELETED: &str = "is_deleted";
 
 /// The replicated fields of a customer (everything the user edits, plus the delete flag).
 #[must_use]
@@ -35,7 +35,7 @@ pub fn customer_values(c: &Customer) -> Map<String, Value> {
         "balance": c.balance.to_string(),
         "is_active": c.is_active,
         "notes": c.notes,
-        DELETED: c.base.soft_delete.is_deleted,
+        DELETED_FIELD: c.base.soft_delete.is_deleted,
     });
     match v {
         Value::Object(m) => m,
@@ -43,49 +43,22 @@ pub fn customer_values(c: &Customer) -> Map<String, Value> {
     }
 }
 
-/// The text of a present field (`null` → `None`). Absent fields are skipped by the callers
-/// (`values.get` → `None`), so they stay unchanged.
-fn text(v: &Value) -> Option<String> {
-    v.as_str().map(str::to_owned)
-}
-
 fn apply_values(c: &mut Customer, values: &Map<String, Value>) {
-    let set = |dst: &mut Option<String>, key: &str| {
-        if let Some(v) = values.get(key) {
-            *dst = text(v);
-        }
-    };
-    if let Some(v) = values.get("code").and_then(text) {
-        c.code = v;
-    }
-    if let Some(v) = values.get("name").and_then(text) {
-        c.name = v;
-    }
-    set(&mut c.contact_name, "contact_name");
-    set(&mut c.phone, "phone");
-    set(&mut c.email, "email");
-    set(&mut c.address, "address");
-    set(&mut c.city, "city");
-    set(&mut c.state, "state");
-    set(&mut c.postal_code, "postal_code");
-    set(&mut c.country, "country");
-    set(&mut c.tax_id, "tax_id");
-    set(&mut c.notes, "notes");
-    let dec = |key: &str| {
-        values
-            .get(key)
-            .and_then(text)
-            .and_then(|s| s.parse::<Decimal>().ok())
-    };
-    if let Some(d) = dec("credit_limit") {
-        c.credit_limit = d;
-    }
-    if let Some(d) = dec("balance") {
-        c.balance = d;
-    }
-    if let Some(b) = values.get("is_active").and_then(Value::as_bool) {
-        c.is_active = b;
-    }
+    set_text(values, "code", &mut c.code);
+    set_text(values, "name", &mut c.name);
+    set_optional(values, "contact_name", &mut c.contact_name);
+    set_optional(values, "phone", &mut c.phone);
+    set_optional(values, "email", &mut c.email);
+    set_optional(values, "address", &mut c.address);
+    set_optional(values, "city", &mut c.city);
+    set_optional(values, "state", &mut c.state);
+    set_optional(values, "postal_code", &mut c.postal_code);
+    set_optional(values, "country", &mut c.country);
+    set_optional(values, "tax_id", &mut c.tax_id);
+    set_optional(values, "notes", &mut c.notes);
+    set_decimal(values, "credit_limit", &mut c.credit_limit);
+    set_decimal(values, "balance", &mut c.balance);
+    set_bool(values, "is_active", &mut c.is_active);
 }
 
 /// Writes merged customer state into the `Customers` table (bypassing the service, so a
@@ -109,7 +82,7 @@ impl<R: CustomerRepository + Send + Sync> EntityProjection for CustomerProjectio
 
     async fn materialize(&self, sync_id: &str, values: &Map<String, Value>) -> AppResult<()> {
         let deleted = values
-            .get(DELETED)
+            .get(DELETED_FIELD)
             .and_then(Value::as_bool)
             .unwrap_or(false);
         match self.repo.get_by_sync_id_any(sync_id).await? {
@@ -141,36 +114,24 @@ impl<R: CustomerRepository + Send + Sync> EntityProjection for CustomerProjectio
 /// field values as a CRDT change and queues it for sync.
 pub struct SyncingCustomerService {
     inner: Arc<dyn CustomerService>,
-    replica: Arc<CrdtReplica>,
-    sync: Arc<dyn SyncService>,
+    changes: ChangeRecorder,
 }
 
 impl SyncingCustomerService {
     #[must_use]
-    pub fn new(
-        inner: Arc<dyn CustomerService>,
-        replica: Arc<CrdtReplica>,
-        sync: Arc<dyn SyncService>,
-    ) -> Self {
-        Self {
-            inner,
-            replica,
-            sync,
-        }
+    pub fn new(inner: Arc<dyn CustomerService>, changes: ChangeRecorder) -> Self {
+        Self { inner, changes }
     }
 
     async fn record(&self, c: &Customer, op: SyncOperationType) -> AppResult<()> {
-        let sync_id = c.base.sync.sync_id.to_string();
-        if let Some(payload) = self
-            .replica
-            .record_local(CUSTOMER_ENTITY, &sync_id, &customer_values(c))
-            .await?
-        {
-            self.sync
-                .queue_for_sync(CUSTOMER_ENTITY, &sync_id, Some(payload), op)
-                .await?;
-        }
-        Ok(())
+        self.changes
+            .record(
+                CUSTOMER_ENTITY,
+                c.base.sync.sync_id,
+                &customer_values(c),
+                op,
+            )
+            .await
     }
 }
 

@@ -23,6 +23,10 @@ pub fn default_log_dir() -> PathBuf {
 /// # Errors
 /// `FileAccessDenied` when the directory cannot be created.
 pub fn rolling_appender(dir: &Path) -> AppResult<RollingFileAppender> {
+    // The appender looks for old files before it creates the folder: on a first start that
+    // prints "Error reading the log directory" to stderr.
+    std::fs::create_dir_all(dir)
+        .map_err(|e| AppError::data(ErrorCode::FileAccessDenied, e.to_string()))?;
     RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
         .filename_prefix("app")

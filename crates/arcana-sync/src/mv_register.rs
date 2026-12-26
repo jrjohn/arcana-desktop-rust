@@ -1,11 +1,13 @@
 //! Multi-value register (C# `MVRegister<T>`).
 
 use arcana_core::{AppError, AppResult, ErrorCode};
+use serde::{Deserialize, Serialize};
 
 use crate::{CausalRelation, VectorClock};
 
 /// Keeps every concurrent value until someone resolves them (C# `MVRegister<T>`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct MvRegister<T> {
     values: Vec<(T, VectorClock)>,
 }
@@ -34,6 +36,17 @@ impl<T: Clone> MvRegister<T> {
     #[must_use]
     pub fn values(&self) -> &[(T, VectorClock)] {
         &self.values
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    /// Put the concurrent values in a canonical order, so registers holding the same set
+    /// compare equal whatever order they were merged in.
+    pub fn sort_by_cached_key<K: Ord>(&mut self, key: impl Fn(&T, &VectorClock) -> K) {
+        self.values.sort_by_cached_key(|(v, c)| key(v, c));
     }
 
     /// More than one concurrent value.

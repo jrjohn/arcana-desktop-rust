@@ -23,12 +23,12 @@ pub use conflict::{
     ConflictResolutionResult, ConflictResolutionStrategy, ConflictResolver, FieldDescriptor,
     FieldPolicy, Mergeable, SyncConflict,
 };
-pub use document::CrdtDocument;
+pub use document::{CrdtDocument, DELETED_FIELD, EntityVersion};
 pub use file_transport::FileSyncTransport;
 pub use lww::{LwwMap, LwwRegister};
 pub use mv_register::MvRegister;
 pub use queue_service::{QueueSyncService, SyncOptions};
-pub use replica::{CrdtReplica, EntityProjection};
+pub use replica::{ConflictingVersion, CrdtReplica, EntityProjection, OpenConflict};
 pub use service::{
     SyncCompleted, SyncCompletedHandler, SyncOperationType, SyncService, SyncServiceExt, SyncState,
     SyncStateChanged, SyncStateHandler,

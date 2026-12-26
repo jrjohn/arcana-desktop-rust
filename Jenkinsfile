@@ -1,6 +1,6 @@
 // arcana-desktop-rust CI: the three desktop platforms in parallel; the build fails if any fails.
 //  * Linux  (bluesea, Docker): `bash scripts/ci-check.sh` in Dockerfile.ci --target ci, then a GUI
-//    smoke test (real app under Xvfb + headless Weston, Dockerfile.ci --target gui), then Sonar.
+//    smoke test (.deb installed + started under Xvfb + headless Weston, .AppImage started; Dockerfile.ci --target gui), then Sonar.
 //    Only this branch takes lock('ci-heavy-build'): it shares bluesea's memory with the other
 //    Rust repos (2026-09-24 overnight hang). The Windows / Mac agents are separate machines.
 //  * Windows (label `windows`, office MSI laptop): scripts/ci-windows.ps1 — cargo test + release.

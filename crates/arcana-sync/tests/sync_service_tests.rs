@@ -203,7 +203,7 @@ async fn offline_push_marks_rows_failed_and_retries_later() {
     assert_eq!(err.code(), ErrorCode::NetworkUnavailable);
     assert_eq!(a.svc.state(), SyncState::Offline);
     let row = &a.queue().await[0];
-    assert_eq!((row.status, row.retry_count), (SyncStatus::Failed, 1));
+    assert_eq!((row.status, row.retry_count), (SyncStatus::Failed, 0));
     assert_eq!(row.last_error.as_deref(), Some("loopback hub is offline"));
     assert_eq!(a.svc.pending_count().await.unwrap(), 1);
 
@@ -233,17 +233,45 @@ async fn offline_push_marks_rows_failed_and_retries_later() {
     assert!(done[1].success && done[1].items_synced == 1);
 }
 
+/// Reachable, but refuses every change.
+struct Rejecting;
+
+#[async_trait]
+impl SyncTransport for Rejecting {
+    async fn push(&self, _: &[SyncChange]) -> AppResult<()> {
+        Err(AppError::data(ErrorCode::DataCorruption, "rejected"))
+    }
+    async fn pull(&self, _: &str) -> AppResult<Vec<SyncChange>> {
+        Ok(vec![])
+    }
+}
+
 #[tokio::test]
 async fn retry_limit_excludes_rows() {
     let hub = LoopbackHub::new();
     let mut opts = SyncOptions::new("A");
     opts.max_retries = 1;
-    let a = Replica::new("A", &hub, Some(opts)).await;
+    let a = Replica::new("A", &hub, Some(opts.clone())).await;
     a.edit("doc1", "x").await;
+    // Being offline is not a failed attempt: the row stays due however long it lasts.
     hub.set_online(false).unwrap();
-    assert!(a.svc.sync_now().await.is_err());
-    assert_eq!(a.svc.pending_count().await.unwrap(), 0);
+    for _ in 0..3 {
+        assert!(a.svc.sync_now().await.is_err());
+    }
+    assert_eq!(a.svc.pending_count().await.unwrap(), 1);
     assert_eq!(a.svc.options().max_retries, 1);
+
+    // A transport that rejects the change does use up the attempts.
+    let rejecting = QueueSyncService::new(
+        a.db.clone(),
+        Arc::new(Rejecting),
+        Arc::new(Store::default()),
+        opts,
+    );
+    assert!(rejecting.sync_now().await.is_err());
+    assert_eq!(rejecting.state(), SyncState::Error);
+    assert_eq!(rejecting.last_error().as_deref(), Some("rejected"));
+    assert_eq!(rejecting.pending_count().await.unwrap(), 0);
 }
 
 #[tokio::test]

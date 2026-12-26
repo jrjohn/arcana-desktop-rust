@@ -94,7 +94,7 @@ render "$D/src/entities/$snake.rs" <<'EOF'
 
 use super::base::{BaseEntity, impl_base_entity};
 
-/// A __name__ record. Persisted columns are mapped in `__P___data::tables`.
+/// A `__name__` record. Persisted columns are mapped in `__P___data::tables`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct __Name__ {
     pub base: BaseEntity,
@@ -151,7 +151,10 @@ pub trait __Name__Service: Send + Sync {
     async fn delete___name__(&self, id: i32) -> AppResult<()>;
 }
 EOF
-printf '\npub mod %s;\npub use %s::%sService;\n' "$snake" "$snake" "$NAME" >> "$D/src/services.rs"
+# Before the test module: clippy rejects items after it (items_after_test_module).
+T="pub mod $snake;
+pub use $snake::${NAME}Service;" perl -0pi -e 's/^#\[cfg\(test\)\]\nmod tests/$ENV{T}\n\n$&/m' "$D/src/services.rs"
+grep -qxF "pub mod $snake;" "$D/src/services.rs" || { echo "new-feature: could not register $snake in $D/src/services.rs" >&2; exit 1; }
 
 # ---------------------------------------------------------------- data: migration + mapping
 TS="$(date -u +%Y%m%d%H%M%S)"
@@ -272,7 +275,7 @@ EOF
 
 # ---------------------------------------------------------------- infra: service impl + wiring
 render "$I/src/services/$snake.rs" <<'EOF'
-//! `__Name__ServiceImpl`: business rules for __names__ over `__Name__Repository`.
+//! `__Name__ServiceImpl`: business rules for `__names__` over `__Name__Repository`.
 
 use std::sync::Arc;
 
@@ -509,7 +512,7 @@ use __P___core::PageRequest;
 use super::{Input, PAGE_SIZE, Task};
 use crate::services::UiServices;
 
-/// Execute a __name__ task.
+/// Execute a `__name__` task.
 pub async fn run(task: Task, svc: UiServices) -> Input {
     match task {
         Task::LoadAll => Input::Loaded(
@@ -528,7 +531,7 @@ use egui::Ui;
 use super::{Input, State};
 use crate::widgets::{ViewCx, card, page_title};
 
-/// Draw the __name__ list; returns the inputs the user produced. Reads state only.
+/// Draw the `__name__` list; returns the inputs the user produced. Reads state only.
 pub fn show(ui: &mut Ui, state: &State, cx: &ViewCx<'_>) -> Vec<Input> {
     let mut out = Vec::new();
     page_title(ui, "__Title__", None);

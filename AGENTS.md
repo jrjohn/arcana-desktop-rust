@@ -121,13 +121,14 @@ cargo xtask layers
 cargo clippy --workspace --all-targets -- -D warnings      # all + pedantic via [workspace.lints]
 bash scripts/build-wasm-example.sh                          # the sandbox tests load it
 cargo llvm-cov --workspace --lcov --output-path lcov.info   # runs every test
+bash tools/check-new-feature.sh                             # new-feature.sh output still compiles
 ```
 
 Needs `cargo-llvm-cov` and `wasm-tools 1.262.0`; without them run the identical lane in
 Docker: `docker build -f Dockerfile.ci --target ci -t desktop-ci . && docker run --rm desktop-ci`.
 The Windows and macOS lanes (`scripts/ci-windows.ps1`, `scripts/ci-native.sh`) run
-`cargo test --workspace --locked` + a release build; the GUI smoke lane runs the real app under
-X11 and Wayland (`Dockerfile.ci --target gui`). CI also runs the SonarQube quality gate, which
+`cargo test --workspace --locked` + a release build; the GUI smoke lane builds the installers,
+starts the installed .deb under X11 and Wayland and the AppImage under X11 (`Dockerfile.ci --target gui`). CI also runs the SonarQube quality gate, which
 you cannot run locally.
 
 ## 6. Reference

@@ -56,14 +56,8 @@ fn equal_timestamps_tie_break_by_node_id() {
     fa.set("phone", &"from-a", ts, "node-a");
     let mut fb = LwwMap::new();
     fb.set("phone", &"from-b", ts, "node-b");
-    let a = CrdtDocument {
-        clock: VectorClock::new().increment("node-a"),
-        fields: fa,
-    };
-    let b = CrdtDocument {
-        clock: VectorClock::new().increment("node-b"),
-        fields: fb,
-    };
+    let a = CrdtDocument::from_parts(VectorClock::new().increment("node-a"), fa);
+    let b = CrdtDocument::from_parts(VectorClock::new().increment("node-b"), fb);
     assert_eq!(a.merge(&b).values()["phone"], "from-b");
     assert_eq!(b.merge(&a).values()["phone"], "from-b");
 }
@@ -73,10 +67,7 @@ fn a_write_after_seeing_a_remote_one_wins_even_with_a_slow_clock() {
     let future = utc_now() + chrono::Duration::hours(1);
     let mut fields = LwwMap::new();
     fields.set("phone", &"remote", future, "z-node");
-    let mut d = CrdtDocument {
-        clock: VectorClock::new().increment("z-node"),
-        fields,
-    };
+    let mut d = CrdtDocument::from_parts(VectorClock::new().increment("z-node"), fields);
     d.record_local("a-node", &vals(&json!({"phone": "local"})));
     assert_eq!(d.values()["phone"], "local");
 }
