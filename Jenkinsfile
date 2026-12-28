@@ -84,20 +84,22 @@ pipeline {
                                           -Dsonar.rust.clippy.enabled=false \
                                           -Dsonar.rust.clippyReport.reportPaths=clippy-report.json \
                                           -Dsonar.rust.lcov.reportPaths=lcov.info
+                                        # Not in the log, and to curl through stdin: arguments are visible to other processes.
+                                        set +x
                                         TOKEN="${SONAR_AUTH_TOKEN:-$SONAR_TOKEN}"
                                         RT=.scannerwork/report-task.txt
                                         [ -f "$RT" ] || { echo "report-task.txt not found"; exit 1; }
                                         CE=$(grep '^ceTaskId=' "$RT" | cut -d= -f2-)
                                         AID=""
                                         for i in $(seq 1 60); do
-                                            R=$(curl -s -u "$TOKEN:" "$SONAR_HOST_URL/api/ce/task?id=$CE")
+                                            R=$(printf 'user = "%s:"\\n' "$TOKEN" | curl -s -K - "$SONAR_HOST_URL/api/ce/task?id=$CE")
                                             ST=$(echo "$R" | grep -o '"status":"[A-Z_]*"' | head -1 | cut -d'"' -f4)
                                             if [ "$ST" = "SUCCESS" ]; then AID=$(echo "$R" | grep -o '"analysisId":"[^"]*"' | head -1 | cut -d'"' -f4); break; fi
                                             if [ "$ST" = "FAILED" ] || [ "$ST" = "CANCELED" ]; then echo "CE task $ST"; exit 1; fi
                                             sleep 5
                                         done
                                         [ -n "$AID" ] || { echo "CE task did not finish"; exit 1; }
-                                        G=$(curl -s -u "$TOKEN:" "$SONAR_HOST_URL/api/qualitygates/project_status?analysisId=$AID")
+                                        G=$(printf 'user = "%s:"\\n' "$TOKEN" | curl -s -K - "$SONAR_HOST_URL/api/qualitygates/project_status?analysisId=$AID")
                                         GST=$(echo "$G" | grep -o '"status":"[A-Z]*"' | head -1 | cut -d'"' -f4)
                                         echo "Quality gate: ${GST:-UNKNOWN}"
                                         [ "$GST" = "OK" ] || { echo "$G"; exit 1; }
