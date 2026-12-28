@@ -10,6 +10,10 @@ function Run([string]$exe, [string[]]$argv) {
     & $exe @argv
     if ($LASTEXITCODE -ne 0) { throw "$exe $($argv -join ' ') failed with exit code $LASTEXITCODE" }
 }
+# First, because everything below needs disk space: keep the shared build cache within its limit.
+. (Join-Path $PSScriptRoot 'limit-build-cache.ps1')
+Limit-BuildCache -Path $BuildCacheDir
+& (Join-Path $PSScriptRoot 'limit-build-cache.tests.ps1')
 $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
 $env:PATH = "$cargoBin;$env:PATH"
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
@@ -74,7 +78,8 @@ Run wasm-tools @('component', 'new', 'target/wasm-example/wasm32-unknown-unknown
 # "ld.exe: final link failed: No space left on device", 2026-10-19). Safe to share: the agent runs
 # one build at a time (numExecutors 1). The small wasm example stays in the workspace's target/
 # because the sandbox tests load it from there (explicit --target-dir above).
-$env:CARGO_TARGET_DIR = 'C:\jenkins-agent\cargo-target\arcana-desktop-rust'
+# The path and its size limit are in limit-build-cache.ps1 (applied at the top of this script).
+$env:CARGO_TARGET_DIR = $BuildCacheDir
 New-Item -ItemType Directory -Force -Path $env:CARGO_TARGET_DIR | Out-Null
 Run cargo @('test', '--workspace', '--locked')
 Run cargo @('build', '--release', '--locked', '-p', 'arcana-app')

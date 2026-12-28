@@ -4,6 +4,9 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$HOME/.cargo/bin:$PATH"
+# First, because everything below needs disk space. target/ stays between builds of a branch
+# (clean checkouts would make every build a cold one), so it needs a limit.
+bash "$root/scripts/limit-build-cache.sh"
 if ! command -v cargo >/dev/null 2>&1; then
   echo "cargo not found: installing rustup (minimal, stable) for $(whoami)"
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
