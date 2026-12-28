@@ -44,11 +44,13 @@ pipeline {
                                     set -e
                                     docker build -f Dockerfile.ci --target ci -t "$IMG" .
                                     C="desktop-ci-$CI_ID"
-                                    docker rm -f "$C" >/dev/null 2>&1 || true
+                                    trap 'docker rm -fv "$C" >/dev/null 2>&1 || true' EXIT
+                                    trap 'exit 143' TERM INT HUP
+                                    docker rm -fv "$C" >/dev/null 2>&1 || true
                                     set +e; docker run --name "$C" "$IMG"; RC=$?; set -e
                                     docker cp "$C":/app/clippy-report.json . 2>/dev/null || true
                                     docker cp "$C":/app/lcov.info . 2>/dev/null || true
-                                    docker rm -f "$C" >/dev/null
+                                    docker rm -fv "$C" >/dev/null
                                     exit $RC
                                 '''
                             }
@@ -59,11 +61,13 @@ pipeline {
                                     set -e
                                     docker build -f Dockerfile.ci --target gui -t "$GUI_IMG" .
                                     C="desktop-gui-$CI_ID"
-                                    docker rm -f "$C" >/dev/null 2>&1 || true
+                                    trap 'docker rm -fv "$C" >/dev/null 2>&1 || true' EXIT
+                                    trap 'exit 143' TERM INT HUP
+                                    docker rm -fv "$C" >/dev/null 2>&1 || true
                                     rm -rf smoke-out
                                     set +e; docker run --name "$C" "$GUI_IMG"; RC=$?; set -e
                                     docker cp "$C":/app/smoke-out ./smoke-out 2>/dev/null || true
-                                    docker rm -f "$C" >/dev/null
+                                    docker rm -fv "$C" >/dev/null
                                     exit $RC
                                 '''
                             }
@@ -184,20 +188,22 @@ pipeline {
                                     [ -n "$AQ_IMG" ] || { echo "arch-qube ${AQ_VER} not pullable from ghcr.io or arcana.boo — NOT a pass"; exit 1; }
                                     echo "arch-qube image: $AQ_IMG"
                                     AQ="arcana-arch-qube-desktop-${CI_ID}"
-                                    docker rm -f "$AQ" 2>/dev/null || true
+                                    trap 'docker rm -fv "$AQ" >/dev/null 2>&1 || true' EXIT
+                                    trap 'exit 143' TERM INT HUP
+                                    docker rm -fv "$AQ" 2>/dev/null || true
                                     docker create --name "$AQ" --network devops_default -v /src -v /output \
                                         "$AQ_IMG" \
                                         scan /src --framework "$AQ_FRAMEWORK" --no-ai --ci \
                                         --format json,markdown -o /output --threshold 90 || exit 1
                                     tar --exclude=./.git --exclude=./target --exclude=./.scannerwork \
-                                        --exclude=./arch-qube-reports -C . -cf - . | docker cp - "$AQ":/src || { docker rm -f "$AQ"; exit 1; }
+                                        --exclude=./arch-qube-reports -C . -cf - . | docker cp - "$AQ":/src || { docker rm -fv "$AQ"; exit 1; }
                                     # set +e above: under Jenkins' default `sh -e` a failing scan used to
                                     # abort here, skipping the report copy and leaking the container.
                                     docker start -a "$AQ"
                                     AQ_RC=$?
                                     mkdir -p arch-qube-reports
                                     docker cp "$AQ":/output/. arch-qube-reports/ 2>/dev/null || true
-                                    docker rm -f "$AQ" 2>/dev/null || true
+                                    docker rm -fv "$AQ" 2>/dev/null || true
                                     cat arch-qube-reports/arch-qube.md 2>/dev/null | head -40 || true
                                     exit $AQ_RC
                                 '''
