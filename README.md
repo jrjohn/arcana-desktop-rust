@@ -12,7 +12,7 @@ Every feature claim below is mapped to its code and tests in
 
 [![Architecture Rating](.github/badges/architecture-rating-8-5-10-gold-svg-95adf88a.svg)](#architecture-evaluation)
 [![Rust](.github/badges/rust-edition-2024-ce422b-9c01b6a4.svg)](https://www.rust-lang.org/)
-[![rustc](.github/badges/rustc-1-100-1-ce422b-af729a12.svg)](https://github.com/jrjohn/arcana-desktop-rust/blob/main/rust-toolchain.toml)
+[![rustc](.github/badges/rustc-1-101-0-ce422b-082adab3.svg)](https://github.com/jrjohn/arcana-desktop-rust/blob/main/rust-toolchain.toml)
 [![egui](.github/badges/egui-0-36-4b8bbe-a9acb0e7.svg)](https://github.com/emilk/egui)
 [![Wasmtime](.github/badges/wasmtime-51-654ff0.svg)](https://wasmtime.dev/)
 [![Platforms](.github/badges/platforms-windows-macos-linux-informatio-f3db892e.svg)](#ci)
