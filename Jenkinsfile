@@ -31,7 +31,8 @@ pipeline {
                     // the limit of the stage 'Build' does not cover: the wait for an executor (this
                     // branch holds the lock meanwhile), the checkout and `post`.
                     options {
-                        lock('ci-heavy-build')
+                        // main goes before every PR of all repos that share this lock; equal priority: first come, first served
+                        lock(resource: 'ci-heavy-build', priority: env.BRANCH_NAME == 'main' ? 2 : 0)
                         timeout(time: 12, unit: 'HOURS')
                     }
                     environment {
