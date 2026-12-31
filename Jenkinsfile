@@ -41,6 +41,9 @@ pipeline {
                         CI_ID = "${env.BRANCH_NAME.toLowerCase().replaceAll('[^a-z0-9_.-]', '-')}-${env.BUILD_NUMBER}"
                         IMG = "arcana-desktop-rust-ci:${CI_ID}"
                         GUI_IMG = "arcana-desktop-rust-gui:${CI_ID}"
+                        // The CI host also runs other services and has 23 GB. Four compiler jobs with full debug
+                        // info took 6.6 GB here. Over the limit this container fails, not the host.
+                        LIMITS = '--memory 6g --memory-swap 6g -e CARGO_BUILD_JOBS=2 -e CARGO_INCREMENTAL=0 -e CARGO_PROFILE_DEV_DEBUG=0 -e CARGO_PROFILE_TEST_DEBUG=0'
                     }
                     stages {
                     // The time limit is on this inner stage because a stage applies its options before it gets its
@@ -58,7 +61,7 @@ pipeline {
                                     trap 'docker rm -fv "$C" >/dev/null 2>&1 || true' EXIT
                                     trap 'exit 143' TERM INT HUP
                                     docker rm -fv "$C" >/dev/null 2>&1 || true
-                                    set +e; docker run --name "$C" "$IMG"; RC=$?; set -e
+                                    set +e; docker run $LIMITS --name "$C" "$IMG"; RC=$?; set -e
                                     docker cp "$C":/app/clippy-report.json . 2>/dev/null || true
                                     docker cp "$C":/app/lcov.info . 2>/dev/null || true
                                     docker rm -fv "$C" >/dev/null
@@ -76,7 +79,7 @@ pipeline {
                                     trap 'exit 143' TERM INT HUP
                                     docker rm -fv "$C" >/dev/null 2>&1 || true
                                     rm -rf smoke-out
-                                    set +e; docker run --name "$C" "$GUI_IMG"; RC=$?; set -e
+                                    set +e; docker run $LIMITS --name "$C" "$GUI_IMG"; RC=$?; set -e
                                     docker cp "$C":/app/smoke-out ./smoke-out 2>/dev/null || true
                                     docker rm -fv "$C" >/dev/null
                                     exit $RC
