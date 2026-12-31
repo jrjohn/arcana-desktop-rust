@@ -11,7 +11,9 @@
 // burned the budget: 120 min ABORTED twice on 2026-10-30, and 240 min still ABORTED PR-53/54/55 on
 // 2026-11-25 before the Linux branch ran a single step. Each branch now has its own timeout, and
 // on Linux `lock` comes BEFORE `timeout` — stage options nest in declaration order, so the clock
-// starts only after the lock is acquired (same rule as arcana-cloud-rust's Jenkinsfile).
+// starts only after the lock is acquired (same rule as arcana-cloud-rust's Jenkinsfile). The limits
+// of Windows and macOS do count the wait for their agent: it can be offline, and then only the limit
+// ends the build. They hold no lock.
 pipeline {
     agent none
     options {
@@ -25,10 +27,13 @@ pipeline {
             parallel {
                 stage('Linux') {
                     agent { label 'built-in' }
-                    // lock BEFORE timeout: lock-wait must not count toward the 150 min.
+                    // lock BEFORE timeout: lock-wait must not count. 12 h is only a backstop for what
+                    // the limit of the stage 'Build' does not cover: the wait for an executor (this
+                    // branch holds the lock meanwhile), the checkout and `post`.
                     options {
-                        lock('ci-heavy-build')
-                        timeout(time: 150, unit: 'MINUTES')
+                        // main goes before every PR of all repos that share this lock; equal priority: first come, first served
+                        lock(resource: 'ci-heavy-build', priority: env.BRANCH_NAME == 'main' ? 2 : 0)
+                        timeout(time: 12, unit: 'HOURS')
                     }
                     environment {
                         // Branch + build number: build numbers restart per branch, so "build-14" alone let
@@ -36,7 +41,16 @@ pipeline {
                         CI_ID = "${env.BRANCH_NAME.toLowerCase().replaceAll('[^a-z0-9_.-]', '-')}-${env.BUILD_NUMBER}"
                         IMG = "arcana-desktop-rust-ci:${CI_ID}"
                         GUI_IMG = "arcana-desktop-rust-gui:${CI_ID}"
+                        // The CI host also runs other services and has 23 GB. Four compiler jobs with full debug
+                        // info took 6.6 GB here. Over the limit this container fails, not the host.
+                        LIMITS = '--memory 6g --memory-swap 6g -e CARGO_BUILD_JOBS=2 -e CARGO_INCREMENTAL=0 -e CARGO_PROFILE_DEV_DEBUG=0 -e CARGO_PROFILE_TEST_DEBUG=0'
                     }
+                    stages {
+                    // The time limit is on this inner stage because a stage applies its options before it gets its
+                    // agent: next to `agent`, or in the options at the top, it also counts the wait for a free
+                    // executor. On 2026-12-28 a build spent two of its three hours waiting like that.
+                    stage('Build') {
+                    options { timeout(time: 150, unit: 'MINUTES') }
                     stages {
                         stage('Check') {
                             steps {
@@ -44,11 +58,13 @@ pipeline {
                                     set -e
                                     docker build -f Dockerfile.ci --target ci -t "$IMG" .
                                     C="desktop-ci-$CI_ID"
-                                    docker rm -f "$C" >/dev/null 2>&1 || true
-                                    set +e; docker run --name "$C" "$IMG"; RC=$?; set -e
+                                    trap 'docker rm -fv "$C" >/dev/null 2>&1 || true' EXIT
+                                    trap 'exit 143' TERM INT HUP
+                                    docker rm -fv "$C" >/dev/null 2>&1 || true
+                                    set +e; docker run $LIMITS --name "$C" "$IMG"; RC=$?; set -e
                                     docker cp "$C":/app/clippy-report.json . 2>/dev/null || true
                                     docker cp "$C":/app/lcov.info . 2>/dev/null || true
-                                    docker rm -f "$C" >/dev/null
+                                    docker rm -fv "$C" >/dev/null
                                     exit $RC
                                 '''
                             }
@@ -59,11 +75,13 @@ pipeline {
                                     set -e
                                     docker build -f Dockerfile.ci --target gui -t "$GUI_IMG" .
                                     C="desktop-gui-$CI_ID"
-                                    docker rm -f "$C" >/dev/null 2>&1 || true
+                                    trap 'docker rm -fv "$C" >/dev/null 2>&1 || true' EXIT
+                                    trap 'exit 143' TERM INT HUP
+                                    docker rm -fv "$C" >/dev/null 2>&1 || true
                                     rm -rf smoke-out
-                                    set +e; docker run --name "$C" "$GUI_IMG"; RC=$?; set -e
+                                    set +e; docker run $LIMITS --name "$C" "$GUI_IMG"; RC=$?; set -e
                                     docker cp "$C":/app/smoke-out ./smoke-out 2>/dev/null || true
-                                    docker rm -f "$C" >/dev/null
+                                    docker rm -fv "$C" >/dev/null
                                     exit $RC
                                 '''
                             }
@@ -84,20 +102,22 @@ pipeline {
                                           -Dsonar.rust.clippy.enabled=false \
                                           -Dsonar.rust.clippyReport.reportPaths=clippy-report.json \
                                           -Dsonar.rust.lcov.reportPaths=lcov.info
+                                        # Not in the log, and to curl through stdin: arguments are visible to other processes.
+                                        set +x
                                         TOKEN="${SONAR_AUTH_TOKEN:-$SONAR_TOKEN}"
                                         RT=.scannerwork/report-task.txt
                                         [ -f "$RT" ] || { echo "report-task.txt not found"; exit 1; }
                                         CE=$(grep '^ceTaskId=' "$RT" | cut -d= -f2-)
                                         AID=""
                                         for i in $(seq 1 60); do
-                                            R=$(curl -s -u "$TOKEN:" "$SONAR_HOST_URL/api/ce/task?id=$CE")
+                                            R=$(printf 'user = "%s:"\\n' "$TOKEN" | curl -s -K - "$SONAR_HOST_URL/api/ce/task?id=$CE")
                                             ST=$(echo "$R" | grep -o '"status":"[A-Z_]*"' | head -1 | cut -d'"' -f4)
                                             if [ "$ST" = "SUCCESS" ]; then AID=$(echo "$R" | grep -o '"analysisId":"[^"]*"' | head -1 | cut -d'"' -f4); break; fi
                                             if [ "$ST" = "FAILED" ] || [ "$ST" = "CANCELED" ]; then echo "CE task $ST"; exit 1; fi
                                             sleep 5
                                         done
                                         [ -n "$AID" ] || { echo "CE task did not finish"; exit 1; }
-                                        G=$(curl -s -u "$TOKEN:" "$SONAR_HOST_URL/api/qualitygates/project_status?analysisId=$AID")
+                                        G=$(printf 'user = "%s:"\\n' "$TOKEN" | curl -s -K - "$SONAR_HOST_URL/api/qualitygates/project_status?analysisId=$AID")
                                         GST=$(echo "$G" | grep -o '"status":"[A-Z]*"' | head -1 | cut -d'"' -f4)
                                         echo "Quality gate: ${GST:-UNKNOWN}"
                                         [ "$GST" = "OK" ] || { echo "$G"; exit 1; }
@@ -115,6 +135,8 @@ pipeline {
                                     def sqRc = sh(returnStatus: true, script: """
                                         SQ="arcana-safe-qube-\$(printf '%s' "\${BRANCH_NAME}-\${BUILD_NUMBER}" | tr -c 'A-Za-z0-9_.-' '-')"
                                         trap 'docker rm -fv "\$SQ" >/dev/null 2>&1 || true' EXIT
+                                        # sh skips the EXIT trap when Jenkins stops the step (abort, timeout): make TERM a normal exit
+                                        trap 'exit 143' TERM INT HUP
                                         docker rm -fv "\$SQ" 2>/dev/null || true
                                         # Pinned in tools/safe-qube.version; NO :latest fallback (an unpinned image would
                                         # change the verdict without a commit here).
@@ -180,26 +202,30 @@ pipeline {
                                     [ -n "$AQ_IMG" ] || { echo "arch-qube ${AQ_VER} not pullable from ghcr.io or arcana.boo — NOT a pass"; exit 1; }
                                     echo "arch-qube image: $AQ_IMG"
                                     AQ="arcana-arch-qube-desktop-${CI_ID}"
-                                    docker rm -f "$AQ" 2>/dev/null || true
+                                    trap 'docker rm -fv "$AQ" >/dev/null 2>&1 || true' EXIT
+                                    trap 'exit 143' TERM INT HUP
+                                    docker rm -fv "$AQ" 2>/dev/null || true
                                     docker create --name "$AQ" --network devops_default -v /src -v /output \
                                         "$AQ_IMG" \
                                         scan /src --framework "$AQ_FRAMEWORK" --no-ai --ci \
                                         --format json,markdown -o /output --threshold 90 || exit 1
                                     tar --exclude=./.git --exclude=./target --exclude=./.scannerwork \
-                                        --exclude=./arch-qube-reports -C . -cf - . | docker cp - "$AQ":/src || { docker rm -f "$AQ"; exit 1; }
+                                        --exclude=./arch-qube-reports -C . -cf - . | docker cp - "$AQ":/src || { docker rm -fv "$AQ"; exit 1; }
                                     # set +e above: under Jenkins' default `sh -e` a failing scan used to
                                     # abort here, skipping the report copy and leaking the container.
                                     docker start -a "$AQ"
                                     AQ_RC=$?
                                     mkdir -p arch-qube-reports
                                     docker cp "$AQ":/output/. arch-qube-reports/ 2>/dev/null || true
-                                    docker rm -f "$AQ" 2>/dev/null || true
+                                    docker rm -fv "$AQ" 2>/dev/null || true
                                     cat arch-qube-reports/arch-qube.md 2>/dev/null | head -40 || true
                                     exit $AQ_RC
                                 '''
                             }
                             post { always { archiveArtifacts artifacts: 'arch-qube-reports/*', allowEmptyArchive: true } }
                         }
+                    }
+                    }
                     }
                     // always = also on abort/failure. The in-step `docker rm -f` never runs when a build is
                     // stopped mid-step, which leaked 4 containers (~48 GB) and filled /data on 2026-10-19.
