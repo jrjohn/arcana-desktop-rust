@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.6.0...v0.6.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate async-trait to v0.1.95 ([#107](https://github.com/jrjohn/arcana-desktop-rust/issues/107)) ([05ee610](https://github.com/jrjohn/arcana-desktop-rust/commit/05ee610112447b1e1be70c20918ed74486ac7c2f))
+
 ## [0.6.0](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.5.6...v0.6.0) (2026-12-26)
 
 
