@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.6.1...v0.6.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate inventory to v0.3.29 ([#102](https://github.com/jrjohn/arcana-desktop-rust/issues/102)) ([eaf5e42](https://github.com/jrjohn/arcana-desktop-rust/commit/eaf5e42384913059e952a22d50b62182a2d310b3))
+
 ## [0.6.1](https://github.com/jrjohn/arcana-desktop-rust/compare/v0.6.0...v0.6.1) (2026-12-31)
 
 
